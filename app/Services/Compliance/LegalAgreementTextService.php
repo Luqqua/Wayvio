@@ -12,13 +12,41 @@ class LegalAgreementTextService
     public function loadAgreementText(string $agreementType, ?string $preferredLocale = null): ?array
     {
         $type = $this->normalizeType($agreementType);
-        if (!in_array($type, ['agb', 'avv', 'privacy', 'imprint'], true)) {
+        if (!in_array($type, ['agb', 'avv', 'privacy', 'imprint', 'withdrawal'], true)) {
             return null;
         }
 
         $requestedLocale = $this->normalizeLegalLocale($preferredLocale);
-        $candidatePaths = $this->candidatePathsForType($type, $requestedLocale);
 
+        return $this->loadFirstReadable($type, $requestedLocale, $this->candidatePathsForType($type, $requestedLocale));
+    }
+
+    /**
+     * The version before the current one. It never falls back to the current text.
+     *
+     * @return array{text:string,path:string,sha256:string,locale:?string}|null
+     */
+    public function loadPreviousAgreementText(string $agreementType, ?string $preferredLocale = null): ?array
+    {
+        $type = $this->normalizeType($agreementType);
+        $requestedLocale = $this->normalizeLegalLocale($preferredLocale);
+        $candidates = [];
+        $seen = [];
+
+        if ($requestedLocale !== null) {
+            $this->addCandidatePath($candidates, $seen, config("legal.agreements.{$type}.previous.text_file_{$requestedLocale}"), $requestedLocale);
+        }
+        $this->addCandidatePath($candidates, $seen, config("legal.agreements.{$type}.previous.text_file"), null);
+
+        return $this->loadFirstReadable($type, $requestedLocale, $candidates);
+    }
+
+    /**
+     * @param array<int,array{path:string,locale:?string}> $candidatePaths
+     * @return array{text:string,path:string,sha256:string,locale:?string}|null
+     */
+    private function loadFirstReadable(string $type, ?string $requestedLocale, array $candidatePaths): ?array
+    {
         foreach ($candidatePaths as $candidate) {
             $path = $candidate['path'];
             if (!is_file($path) || !is_readable($path)) {
@@ -146,7 +174,7 @@ class LegalAgreementTextService
 
     private function configuredPathForType(string $type): string
     {
-        if (in_array($type, ['privacy', 'imprint'], true)) {
+        if (in_array($type, ['privacy', 'imprint', 'withdrawal'], true)) {
             return trim((string) config("legal.documents.{$type}.text_file", ''));
         }
 
@@ -155,7 +183,7 @@ class LegalAgreementTextService
 
     private function configuredLocalizedPathForType(string $type, string $locale): string
     {
-        if (in_array($type, ['privacy', 'imprint'], true)) {
+        if (in_array($type, ['privacy', 'imprint', 'withdrawal'], true)) {
             return trim((string) config("legal.documents.{$type}.text_file_{$locale}", ''));
         }
 
@@ -171,6 +199,7 @@ class LegalAgreementTextService
         return match ($type) {
             'privacy' => base_path('../legal_docs/wayvio_datenschutz_en.txt'),
             'imprint' => base_path('../legal_docs/wayvio_impressum_en.txt'),
+            'withdrawal' => base_path('../legal_docs/wayvio_widerruf_en.txt'),
             default => base_path('../legal_docs/wayvio_' . $type . '_en.txt'),
         };
     }
@@ -180,6 +209,7 @@ class LegalAgreementTextService
         return match ($type) {
             'privacy' => base_path('../legal_docs/wayvio_datenschutz.txt'),
             'imprint' => base_path('../legal_docs/wayvio_impressum.txt'),
+            'withdrawal' => base_path('../legal_docs/wayvio_widerruf.txt'),
             default => base_path('../legal_docs/wayvio_' . $type . '.txt'),
         };
     }
@@ -206,6 +236,7 @@ class LegalAgreementTextService
             '[VORNAME NACHNAME]' => trim((string) config('legal.provider.name', '')),
             '[STRASSE NR, PLZ ORT]' => trim((string) config('legal.provider.address', '')),
             '[EMAIL@DOMAIN.DE]' => trim((string) config('legal.provider.email', '')),
+            '[TELEFONNUMMER FEHLT]' => trim((string) config('legal.provider.phone', '')),
         ];
 
         $usableReplacements = [];

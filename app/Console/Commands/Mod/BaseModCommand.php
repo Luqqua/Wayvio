@@ -19,7 +19,7 @@ abstract class BaseModCommand extends Command
 
         $name = $this->getName();
         if (!$allowed || !in_array($name, $allowed, true)) {
-            $this->error("Command '{$name}' ist nicht freigeschaltet (IAM/ENV MOD_ALLOWED_COMMANDS).");
+            $this->error("Command '{$name}' is not enabled (IAM/ENV MOD_ALLOWED_COMMANDS).");
             return false;
         }
         return true;

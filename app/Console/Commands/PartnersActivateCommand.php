@@ -67,10 +67,6 @@ class PartnersActivateCommand extends BaseModCommand
 
         $this->info("Partner activated for user #{$user->id} ({$user->email}).");
         $this->line('Commission rate: ' . $partner->default_commission_rate_bps . ' bps');
-        $this->line('Dashboard access: /dashboard/partner');
-        if (!$partner->stripe_connect_account_id) {
-            $this->line('Stripe onboarding can now be started from the partner dashboard.');
-        }
 
         return Command::SUCCESS;
     }

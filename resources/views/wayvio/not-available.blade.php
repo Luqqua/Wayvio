@@ -4,27 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>404</title>
-    <style>
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            background: #f5f5f5;
-            color: #222;
-            font-family: "Segoe UI", Arial, sans-serif;
-        }
-        .message {
-            padding: 0 1.25rem;
-            font-size: 1rem;
-            text-align: center;
-            letter-spacing: 0.01em;
-        }
-    </style>
+    @include('wayvio.modules.inter-font')
+    <link rel="stylesheet" href="{{ asset('assets/wayvio/css/hub.css') }}?v={{ filemtime(base_path('assets/wayvio/css/hub.css')) }}">
 </head>
 <body>
-    <p class="message">
-        {{ __('messages.hub.publish.not_available') }}
-    </p>
+<main class="hub-offline">
+    <h1>{{ __('messages.hub.publish.not_available') }}</h1>
+</main>
 </body>
 </html>

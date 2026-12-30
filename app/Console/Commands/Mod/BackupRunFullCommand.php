@@ -18,7 +18,7 @@ class BackupRunFullCommand extends BaseModCommand
         {--manifest-disk= : Disk for full backup manifest}
         {--manifest-prefix= : Prefix for full backup manifest}';
 
-    protected $description = 'Führt DB + Media Backup in einem gemeinsamen Snapshot-Lauf aus.';
+    protected $description = 'Run the database and media backup as one snapshot.';
 
     public function handle(): int
     {
@@ -28,7 +28,7 @@ class BackupRunFullCommand extends BaseModCommand
 
         $snapshot = trim((string) ($this->option('snapshot') ?: now('UTC')->format('Ymd_His')));
         if ($snapshot === '' || preg_match('/^[A-Za-z0-9._-]{6,64}$/', $snapshot) !== 1) {
-            $this->error('Ungültiger Snapshot-Wert. Erlaubt sind [A-Za-z0-9._-], Länge 6..64.');
+            $this->error('Invalid snapshot. Allowed are [A-Za-z0-9._-], 6 to 64 characters.');
             return Command::FAILURE;
         }
 
@@ -96,7 +96,7 @@ class BackupRunFullCommand extends BaseModCommand
                 json_encode($fullManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
             );
         } catch (Throwable $e) {
-            $this->error('Full manifest konnte nicht geschrieben werden: ' . $e->getMessage());
+            $this->error('The full manifest could not be written: ' . $e->getMessage());
             return Command::FAILURE;
         }
 

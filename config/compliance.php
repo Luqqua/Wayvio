@@ -2,6 +2,11 @@
 
 return [
     /*
+     | Zeigt im Profil "Alle Daten exportieren" und öffnet die Adressen dahinter.
+     */
+    'user_export_enabled' => (bool) env('ALLOW_USER_EXPORT', false),
+
+    /*
      | Retention period for the compliance_audit_log table in days.
      | Per DSGVO Art. 5 Abs. 1 lit. e (Speicherbegrenzung) muss eine definierte
      | Löschfrist bestehen. Default: 365 Tage.

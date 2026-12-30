@@ -1,66 +1,69 @@
 @extends('help.article-layout')
 @section('meta_title', 'Block Stack & Editor — all block types & customisation | ' . config('app.name'))
-@section('meta_description', 'How the block stack works: add, reorder and customise blocks. Overview of all block types, colours, fonts and media.')
+@section('meta_description', 'How the block stack works: add, reorder and customise blocks. Overview of all block types and the settings for colours and background.')
 @section('breadcrumb_trail')<span class="here">Block Stack &amp; Editor</span>@endsection
-@section<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="16" height="4" rx="1"/></svg>@endsection
 @section('art_title')Block Stack & Editor — choose, stack and customise blocks.@endsection
 @section('art_lede')
-  {{ config('app.name') }} doesn't use a classic text editor. Instead, you choose pre-built blocks, stack them vertically and customise content, colours and media directly — no code, no drag-and-drop chaos.
+  {{ config('app.name') }} doesn't use a classic text editor. Instead, you choose pre-built blocks, stack them vertically and customise content and colours — no code, no drag-and-drop chaos.
 @endsection
 @section('content')
-  <div class="callout tip"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div><div><h4>The principle in one sentence</h4><p>Every page is a vertical stack of blocks. You decide which blocks are included and in what order — no blank canvas, no pixel wrestling.</p></div></div>
+  <div class="callout tip"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div><div><p class="callout-title">The principle in one sentence</p><p>Every page is a vertical stack of blocks. You decide which blocks are included and in what order — no blank canvas, no pixel wrestling.</p></div></div>
   <h2 id="add-block">Adding &amp; reordering blocks</h2>
-  <p>In the editor your current stack is on the left and a live preview on the right. To add a block: click <em>Add block</em> below the last element, choose from the block library, then drag it to the desired position. To remove a block, click it and select <em>Delete</em> — undo with Ctrl+Z / Cmd+Z.</p>
+  <p>Under <strong>Blocks</strong> you see your current stack and, on large screens, a preview next to it. To add a block:</p>
+  <ol>
+    <li>Click <em>Add new Block</em>.</li>
+    <li>Choose the type, fill it in and save.</li>
+    <li>Drag the new block to the position you want or use the up and down arrows.</li>
+  </ol>
   <h2 id="block-types">Overview of all block types</h2>
-  <h3>Content &amp; presentation</h3>
+  <h3>Links &amp; contact</h3>
   <ul>
-    <li><strong>Profile block</strong> — name, short description, profile image. Usually placed at the top.</li>
-    <li><strong>Text block</strong> — free-form text, ideal for offer descriptions or "about me".</li>
-    <li><strong>Heading block</strong> — visual divider between content sections.</li>
-    <li><strong>Image block</strong> — single image with optional caption.</li>
-    <li><strong>Gallery block</strong> — multiple images in a grid, clickable as lightbox.</li>
+    <li><strong>Link in your style</strong> — clickable link to any URL, in the style of your buttons.</li>
+    <li><strong>Link in brand style</strong> — link to a well-known website, with its logo and colours.</li>
+    <li><strong>Email address</strong> — clickable email address, opens a new message.</li>
+    <li><strong>Telephone number</strong> — clickable phone number, starts a call.</li>
+    <li><strong>vCard</strong> — digital business card to save, with name, addresses, phone and email.</li>
   </ul>
-  <h3>Links &amp; CTAs</h3>
+  <h3>Content &amp; structure</h3>
   <ul>
-    <li><strong>Link block</strong> — single clickable link with icon and description. The classic for link-in-bio pages.</li>
-    <li><strong>CTA block</strong> — highlighted call-to-action button with optional subtitle.</li>
-    <li><strong>Button group</strong> — two or more buttons side by side.</li>
+    <li><strong>Text</strong> — free-form text, not clickable. Ideal for short descriptions or "about me".</li>
+    <li><strong>Heading</strong> — groups your blocks into sections.</li>
+    <li><strong>Separator</strong> — horizontal line between two blocks.</li>
+    <li><strong>Spacer</strong> — empty space with adjustable height.</li>
   </ul>
-  <h3>Social &amp; embeds</h3>
+  <h3>Offers &amp; trust</h3>
   <ul>
-    <li><strong>Social links block</strong> — icons for Instagram, LinkedIn, TikTok, YouTube and more.</li>
-    <li><strong>Embed block</strong> — any iFrame content: booking calendars, maps, widgets.</li>
-    <li><strong>Video block</strong> — YouTube or Vimeo video with automatic consent layer.</li>
+    <li><strong>Services</strong> — list for menus, products or services, with prices if you like.</li>
+    <li><strong>USP Cards</strong> — up to three reasons to choose you, each with an icon.</li>
+    <li><strong>Social Proof</strong> — up to 5 customer reviews with stars and name, without external scripts.</li>
   </ul>
-  <h3>Trust &amp; reviews</h3>
+  <h3>Contact &amp; info</h3>
   <ul>
-    <li><strong>Review block</strong> — star rating with quote and name. Manually maintained.</li>
-    <li><strong>Logo strip</strong> — client or partner logos in a horizontal row.</li>
-    <li><strong>Quote block</strong> — single testimonial displayed prominently.</li>
+    <li><strong>Contact Form</strong> — native form without third parties. Submissions go directly to your dashboard.</li>
+    <li><strong>Opening Hours</strong> — structured overview of weekdays and times.</li>
   </ul>
-  <h3>Contact &amp; forms</h3>
+  <h3>External content</h3>
   <ul>
-    <li><strong>Contact form block</strong> — native form (name, email, message) without third parties. Submissions go directly to your dashboard.</li>
-    <li><strong>Address block</strong> — postal address with optional map preview.</li>
-    <li><strong>Opening hours block</strong> — structured table for weekdays and times.</li>
+    <li><strong>Smart Embed</strong> — content from YouTube, Instagram, Spotify, Google Maps, Calendly and other providers. It only loads once visitors agree.</li>
   </ul>
-  <div class="callout warn"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div><div><h4>Less is more</h4><p>Pages with more than 10–12 blocks lose focus and convert worse. Start with the minimum, and only add more once analytics show what your visitors are looking for.</p></div></div>
-  <h2 id="images-media">Images &amp; media</h2>
-  <p>Upload files directly (JPG, PNG, WebP — max. 10 MB). {{ config('app.name') }} automatically compresses and optimises images for web and mobile. Always add descriptive alt text — it helps screen readers and Google.</p>
-  <h2 id="colours-fonts">Colours &amp; fonts per page</h2>
-  <p>Under <strong>Settings → Design</strong> you can set the colour scheme and font pairing for the entire page. Changes apply globally across all blocks — individual blocks can usually override globally.</p>
+  <p>Your name, description and profile picture are not a block. You edit them under <strong>Header area</strong>. Links to your social media profiles go under <strong>Blocks → Page Icons</strong>, imprint and privacy policy under <strong>Legal</strong>.</p>
+  <div class="callout warn"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div><div><p class="callout-title">Less is more</p><p>Pages with more than 10–12 blocks lose focus and convert worse. Start with the minimum, and only add more once analytics show what your visitors are looking for.</p></div></div>
+  <h2 id="colours">Colours &amp; background</h2>
+  <p>You set colours for the whole page, they apply to all blocks.</p>
+  <div class="table-scroll" role="region" aria-labelledby="colours" tabindex="0">
   <table>
     <thead><tr><th>Setting</th><th>Where</th><th>Effect</th></tr></thead>
     <tbody>
-      <tr><td>Primary colour</td><td>Design → Colours</td><td>Buttons, links, accents</td></tr>
-      <tr><td>Background colour</td><td>Design → Colours</td><td>Page background</td></tr>
-      <tr><td>Font pairing</td><td>Design → Typography</td><td>Headings + body text</td></tr>
-      <tr><td>Dark mode</td><td>Design → Appearance</td><td>Automatic or forced</td></tr>
+      <tr><td>Template</td><td>Design</td><td>Look of the whole page. Some templates have fixed colours.</td></tr>
+      <tr><td>Background</td><td>Design</td><td>Template, your own image (from Basic), one colour or a gradient</td></tr>
+      <tr><td>Text &amp; accent color</td><td>Design</td><td>Texts, icons and button borders</td></tr>
+      <tr><td>Button style</td><td>Buttons</td><td>Colour, gradient, border and corners of the buttons</td></tr>
     </tbody>
   </table>
+  </div>
 @endsection
 @section('related')
-  <a href="{{ route('help.en.quickstart.user') }}" class="rel"><span class="mini">Getting Started</span><h4>Quick start for users</h4><p>6 min · Step-by-step</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
-  <a href="{{ route('help.en.header-modi') }}" class="rel"><span class="mini">Block Stack</span><h4>Header modes</h4><p>4 min · Guide</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
-  <a href="{{ route('help.en.seo-meta') }}" class="rel"><span class="mini">SEO</span><h4>SEO &amp; meta data</h4><p>5 min · Guide</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
+  <li><a href="{{ route('help.en.quickstart.user') }}"><b>Quick start for users</b><span>Getting Started · 5 min · Step-by-step</span></a></li>
+  <li><a href="{{ route('help.en.header-modi') }}"><b>Header modes</b><span>Block Stack · 4 min · Guide</span></a></li>
+  <li><a href="{{ route('help.en.seo-meta') }}"><b>SEO &amp; meta data</b><span>SEO · 5 min · Guide</span></a></li>
 @endsection

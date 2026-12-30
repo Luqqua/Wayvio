@@ -9,7 +9,38 @@ use Modules\CustomDomains\Models\UserCustomDomain;
 
 class DomainUrlResolver
 {
+    /**
+     * The canonical public URL of a page: the custom domain whenever one is verified.
+     * Used for meta tags, moderation links and anything that has to name the address
+     * visitors actually see.
+     */
     public function profileUrlForEditor(User $owner, User $pageUser): string
+    {
+        return $this->customDomainUrlForEditor($owner, $pageUser)
+            ?? $this->appUrlForPageUser($pageUser);
+    }
+
+    /**
+     * The URL an editor should be sent to when they want to look at their own page.
+     *
+     * An unpublished page answers with an error page on its custom domain, for the
+     * owner too: the session cookie is bound to the Wayvio host, so on a custom domain
+     * there is no logged-in viewer for canRenderPublic() to fall back on. Point at the
+     * Wayvio address instead, where the owner preview still works.
+     */
+    public function previewUrlForEditor(User $owner, User $pageUser): string
+    {
+        if (!$this->pageIsPublished($pageUser)) {
+            return $this->appUrlForPageUser($pageUser);
+        }
+
+        return $this->profileUrlForEditor($owner, $pageUser);
+    }
+
+    /**
+     * The verified custom domain URL for this page, or null when there is none.
+     */
+    public function customDomainUrlForEditor(User $owner, User $pageUser): ?string
     {
         $slug = $pageUser->littlelink_name ?: (string) $pageUser->id;
 
@@ -45,11 +76,28 @@ class DomainUrlResolver
             }
         }
 
-        if (in_array($slug, reservedSlugs(), true)) {
-            return $this->absoluteAppUrl('/p/' . $slug);
-        }
+        return null;
+    }
+
+    private function appUrlForPageUser(User $pageUser): string
+    {
+        $slug = $pageUser->littlelink_name ?: (string) $pageUser->id;
 
         return $this->absoluteAppUrl('/' . $slug);
+    }
+
+    /**
+     * Read without an extra query: a missing attribute means the publication columns
+     * are missing, and canRenderPublic() fails open in that case - the page really is
+     * reachable then, so the preview link must not diverge from it.
+     */
+    private function pageIsPublished(User $pageUser): bool
+    {
+        if (!array_key_exists('is_published', $pageUser->getAttributes())) {
+            return true;
+        }
+
+        return (bool) $pageUser->is_published;
     }
 
     public function ownerForPageUser(User $pageUser): User

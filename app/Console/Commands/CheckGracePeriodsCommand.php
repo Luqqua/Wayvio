@@ -43,7 +43,7 @@ class CheckGracePeriodsCommand extends Command
                 'processed_subscriptions' => $processed,
                 'started_at' => $startedAt->toIso8601String(),
                 'finished_at' => $finishedAt->toIso8601String(),
-                'duration_seconds' => $finishedAt->diffInSeconds($startedAt),
+                'duration_seconds' => $finishedAt->diffInSeconds($startedAt, absolute: true),
             ]);
 
             $runLogger->record('check_grace_periods', $startedAt, $finishedAt, 'success', [], $processed);

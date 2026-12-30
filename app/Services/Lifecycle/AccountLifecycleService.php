@@ -120,6 +120,33 @@ class AccountLifecycleService
         ])->save();
     }
 
+    /**
+     * Unlocks what a missed payment or a smaller plan had locked, as soon as the payment is in and has brought the
+     * paid plan back. Locking stays with check_payment_status, which also catches up when this did not run.
+     */
+    public function restoreAfterPayment(string $stripeCustomerId): void
+    {
+        $subscription = UserSubscription::query()->where('stripe_customer_id', $stripeCustomerId)->first();
+        if (!$subscription || !$this->isSubscriptionRecovered($subscription)) {
+            return;
+        }
+
+        $freeSlug = $this->tierResolver->normalizeSlug((string) config('tiers.default_free_slug', 'free'));
+        $currentSlug = $this->tierResolver->normalizeSlug(Tier::query()->whereKey($subscription->tier_id)->value('slug'));
+        if ($currentSlug === $freeSlug) {
+            return;
+        }
+
+        $previousSlug = Tier::query()->whereKey($subscription->lifecycle_last_tier_id)->value('slug');
+        if ($previousSlug !== null && $this->planDirection($this->tierResolver->normalizeSlug($previousSlug), $currentSlug) > 0) {
+            $this->syncSubscriptionLifecycle($subscription);
+        }
+
+        if ($subscription->payment_failed_at !== null) {
+            $this->processPaymentTimeline($subscription->fresh());
+        }
+    }
+
     public function processPaymentTimeline(UserSubscription $subscription): array
     {
         $actions = ['warning_sent' => 0, 'restricted' => 0, 'downgrade_warned' => 0, 'downgraded' => 0, 'reactivated' => 0];
@@ -188,7 +215,7 @@ class AccountLifecycleService
                 'resource_pending_deletion_at' => $resourcePendingAt->toIso8601String(),
                 'resource_delete_at' => $resourceDeleteAt->toIso8601String(),
                 'billing_portal_url' => url('/dashboard/subscription'),
-            ], 'check_payment_status');
+            ], 'check_payment_status', $this->missedPaymentSeed('non_payment_downgraded_to_free', $user, $failedAt));
 
             $this->notifications->enqueue((int) $user->id, 'account_suspended_warning', [
                 'status_from' => $this->accountStatusOf($user),
@@ -202,7 +229,7 @@ class AccountLifecycleService
                 'resource_pending_deletion_at' => $resourcePendingAt->toIso8601String(),
                 'resource_delete_at' => $resourceDeleteAt->toIso8601String(),
                 'billing_portal_url' => url('/dashboard/subscription'),
-            ], 'check_payment_status');
+            ], 'check_payment_status', $this->missedPaymentSeed('account_suspended_warning', $user, $failedAt));
 
             $this->audit->event((int) $user->id, 'non_payment_downgraded_to_free', 'non_payment', [
                 'free_tier_slug' => (string) ($downgrade['free_tier_slug'] ?? ''),
@@ -231,7 +258,7 @@ class AccountLifecycleService
                 'amount_cents' => null,
                 'billing_portal_url' => url('/dashboard/subscription'),
                 'failed_at' => $failedAt->toIso8601String(),
-            ], 'check_payment_status');
+            ], 'check_payment_status', $this->missedPaymentSeed('payment_failed_warning', $user, $failedAt));
 
             $subscription->forceFill([
                 'payment_warning_sent_at' => now(),
@@ -258,7 +285,7 @@ class AccountLifecycleService
                 'resource_pending_deletion_at' => $resourcePendingAt->toIso8601String(),
                 'resource_delete_at' => $resourceDeleteAt->toIso8601String(),
                 'billing_portal_url' => url('/dashboard/subscription'),
-            ], 'check_payment_status');
+            ], 'check_payment_status', $this->missedPaymentSeed('non_payment_downgrade_warning', $user, $failedAt));
 
             $subscription->forceFill([
                 'payment_deletion_warning_sent_at' => now(),
@@ -855,6 +882,12 @@ class AccountLifecycleService
             $processed++;
         }
 
+        if ($this->filterTableColumns('user_subscriptions', ['payment_delete_after_at' => null]) !== []) {
+            UserSubscription::query()
+                ->where('payment_delete_after_at', '<=', now())
+                ->update(['payment_delete_after_at' => null]);
+        }
+
         return $processed;
     }
 
@@ -1364,30 +1397,7 @@ class AccountLifecycleService
     {
         $reasons = $this->lifecycleResourceReasons();
 
-        if ($this->supportsDomainLifecycle()) {
-            $domainUpdates = $this->filterTableColumns('user_custom_domains', [
-                'lifecycle_status' => self::RESOURCE_STATUS_ACTIVE,
-                'lifecycle_reason' => null,
-                'suspended_at' => null,
-                'pending_deletion_at' => null,
-                'delete_after_at' => null,
-                'deleted_at_lifecycle' => null,
-                'updated_at' => now(),
-            ]);
-
-            if (!empty($domainUpdates)) {
-                $reactivatedDomains = UserCustomDomain::query()
-                    ->where('user_id', $userId)
-                    ->whereIn('lifecycle_reason', $reasons)
-                    ->whereIn('lifecycle_status', [self::RESOURCE_STATUS_SUSPENDED, self::RESOURCE_STATUS_PENDING_DELETION])
-                    ->update($domainUpdates);
-
-                if ($reactivatedDomains > 0) {
-                    $this->domainSslService->queueTenantReconcileByResourceUserId($userId, [], $userId);
-                }
-            }
-        }
-
+        $this->reactivateDomains($userId, $reasons);
         $this->reactivateFormsForLifecycleReasons($userId);
         $this->reactivateAnalyticsForLifecycleReasons($userId);
         $this->reactivateMetaTags($userId, $reasons);
@@ -1407,6 +1417,58 @@ class AccountLifecycleService
         }
     }
 
+    /**
+     * Cloudflare deleted the hostnames when the domains were suspended, so they wait for a new check from here on.
+     *
+     * @param list<string> $reasons
+     */
+    private function reactivateDomains(int $userId, array $reasons): void
+    {
+        if (!$this->supportsDomainLifecycle()) {
+            return;
+        }
+
+        $domainIds = UserCustomDomain::query()
+            ->where('user_id', $userId)
+            ->whereIn('lifecycle_reason', $reasons)
+            ->whereIn('lifecycle_status', [self::RESOURCE_STATUS_SUSPENDED, self::RESOURCE_STATUS_PENDING_DELETION])
+            ->pluck('id')
+            ->all();
+        if ($domainIds === []) {
+            return;
+        }
+
+        UserCustomDomain::query()->whereIn('id', $domainIds)->update($this->filterTableColumns('user_custom_domains', [
+            'status' => 'pending',
+            'ssl_status' => 'pending',
+            'lifecycle_status' => self::RESOURCE_STATUS_ACTIVE,
+            'lifecycle_reason' => null,
+            'suspended_at' => null,
+            'pending_deletion_at' => null,
+            'delete_after_at' => null,
+            'deleted_at_lifecycle' => null,
+            'updated_at' => now(),
+        ]));
+        $this->domainSslService->restartRechecks($domainIds);
+
+        try {
+            $this->domainSslService->queueTenantReconcileByResourceUserId($userId, [], $userId);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function hasWaitingDomains(int $userId): bool
+    {
+        return $this->supportsDomainLifecycle()
+            && Schema::hasColumn('user_custom_domains', 'status')
+            && UserCustomDomain::query()
+                ->where('user_id', $userId)
+                ->where('lifecycle_status', self::RESOURCE_STATUS_ACTIVE)
+                ->where('status', 'pending')
+                ->exists();
+    }
+
     private function isSubscriptionRecovered(UserSubscription $subscription): bool
     {
         $status = strtolower(trim((string) ($subscription->stripe_status ?? '')));
@@ -1414,9 +1476,18 @@ class AccountLifecycleService
         return in_array($status, ['active', 'trialing', 'complete'], true);
     }
 
+    /**
+     * One mail of each kind per missed payment. Without the date, the next missed payment within a year would be silent.
+     */
+    private function missedPaymentSeed(string $templateKey, User $user, Carbon $failedAt): string
+    {
+        return implode('|', [$templateKey, $user->id, $failedAt->toIso8601String()]);
+    }
+
     private function reactivateAfterPayment(UserSubscription $subscription, User $user): void
     {
         $oldStatus = $this->accountStatusOf($user);
+        $failedAt = Carbon::parse($subscription->payment_failed_at ?? now());
         $this->setAccountStatus($user, self::ACCOUNT_STATUS_ACTIVE, 'non_payment', 'account_reactivated', [
             'from_status' => $oldStatus,
         ]);
@@ -1449,27 +1520,8 @@ class AccountLifecycleService
                 ]));
         }
 
-        if ($currentTier && $this->tierResolver->featureEnabled($currentTier, 'domains.custom_domain') && $this->supportsDomainLifecycle()) {
-            $domainUpdates = $this->filterTableColumns('user_custom_domains', [
-                'lifecycle_status' => self::RESOURCE_STATUS_ACTIVE,
-                'lifecycle_reason' => null,
-                'suspended_at' => null,
-                'pending_deletion_at' => null,
-                'delete_after_at' => null,
-                'deleted_at_lifecycle' => null,
-                'updated_at' => now(),
-            ]);
-            if (!empty($domainUpdates)) {
-                $reactivatedDomains = UserCustomDomain::query()
-                    ->where('user_id', (int) $user->id)
-                    ->whereIn('lifecycle_reason', $reasons)
-                    ->whereIn('lifecycle_status', [self::RESOURCE_STATUS_SUSPENDED, self::RESOURCE_STATUS_PENDING_DELETION])
-                    ->update($domainUpdates);
-
-                if ($reactivatedDomains > 0) {
-                    $this->domainSslService->queueTenantReconcileByResourceUserId((int) $user->id, [], (int) $user->id);
-                }
-            }
+        if ($currentTier && $this->tierResolver->featureEnabled($currentTier, 'domains.custom_domain')) {
+            $this->reactivateDomains((int) $user->id, $reasons);
         }
 
         if ($currentTier && $this->formsAllowedForTier($currentTier)) {
@@ -1508,8 +1560,9 @@ class AccountLifecycleService
 
         $this->notifications->enqueue((int) $user->id, 'account_reactivated_confirmation', [
             'reactivated_at' => now()->toIso8601String(),
+            'domains_waiting' => $this->hasWaitingDomains((int) $user->id),
             'billing_portal_url' => url('/dashboard/subscription'),
-        ], 'check_payment_status');
+        ], 'check_payment_status', $this->missedPaymentSeed('account_reactivated_confirmation', $user, $failedAt));
 
         $this->audit->event((int) $user->id, 'account_reactivated', 'non_payment');
     }
@@ -2746,6 +2799,8 @@ class AccountLifecycleService
     }
 
     /**
+     * The subscription goes on at Stripe until the payment is in or Stripe gives up. A cancellation of it stays noted.
+     *
      * @return array{tier_updated:bool,free_tier_id:int|null,free_tier_slug:string,free_tier_name:string}
      */
     private function downgradeSubscriptionToFreeTier(UserSubscription $subscription): array
@@ -2767,7 +2822,6 @@ class AccountLifecycleService
             'tier_id' => (int) $freeTier->id,
             'pending_tier_id' => null,
             'pending_hub_slots_included' => null,
-            'cancel_at_period_end' => false,
             'expires_at' => null,
             'lifecycle_last_tier_id' => (int) $freeTier->id,
             'updated_at' => now(),

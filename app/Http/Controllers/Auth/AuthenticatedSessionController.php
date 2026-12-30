@@ -12,6 +12,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class AuthenticatedSessionController extends Controller
 {
@@ -77,6 +78,10 @@ class AuthenticatedSessionController extends Controller
         $request->session()->put('two_factor_user_id', $user->id);
 
         if ($user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail()) {
+            if ($this->intendedUrlIsEmailVerificationLink($request)) {
+                return redirect()->intended(route('verification.notice'));
+            }
+
             return redirect()->route('verification.notice');
         }
 
@@ -86,6 +91,19 @@ class AuthenticatedSessionController extends Controller
 
         return redirect('/dashboard');
 
+    }
+
+    private function intendedUrlIsEmailVerificationLink(Request $request): bool
+    {
+        $intended = $request->session()->get('url.intended');
+
+        if (! is_string($intended) || $intended === '') {
+            return false;
+        }
+
+        $path = parse_url($intended, PHP_URL_PATH);
+
+        return is_string($path) && Str::startsWith($path, '/verify-email/');
     }
     /**
      * Destroy an authenticated session.

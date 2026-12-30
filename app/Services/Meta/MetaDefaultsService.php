@@ -3,12 +3,14 @@
 namespace App\Services\Meta;
 
 use App\Models\User;
+use App\Services\Agency\AgencyHubContext;
 use App\Services\Domains\DomainUrlResolver;
 
 class MetaDefaultsService
 {
     public function __construct(
         private readonly DomainUrlResolver $domainUrlResolver,
+        private readonly AgencyHubContext $agencyHubContext,
     ) {
     }
 
@@ -27,6 +29,9 @@ class MetaDefaultsService
             if (is_array($localizedCandidate)) {
                 $localizedDefaults = $localizedCandidate;
             }
+        }
+        if (isset($localizedDefaults['white_label']) && $this->agencyHubContext->isWhiteLabelPage($pageUser)) {
+            $localizedDefaults = array_merge($localizedDefaults, (array) $localizedDefaults['white_label']);
         }
 
         $resolvedDisplayName = trim((string) ($displayName ?? ($pageUser->name ?: $pageUser->littlelink_name ?: '')));

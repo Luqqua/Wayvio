@@ -9,7 +9,7 @@ use League\Flysystem\FileAttributes;
 class BackupListCommand extends BaseModCommand
 {
     protected $signature = 'backup:list {--disk=backups}';
-    protected $description = 'Liste der Backups anzeigen.';
+    protected $description = 'List the backups.';
 
     public function handle(): int
     {
@@ -35,7 +35,7 @@ class BackupListCommand extends BaseModCommand
         $files = $files->sortByDesc('updated')->values();
 
         if ($files->isEmpty()) {
-            $this->info('Keine Backups gefunden.');
+            $this->info('No backups found.');
             return Command::SUCCESS;
         }
 

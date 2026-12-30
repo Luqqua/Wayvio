@@ -252,7 +252,11 @@ class LegalRequireCurrentCommand extends Command
         $activeUsersQuery = User::query()
             ->withoutAgencyHubAccounts()
             ->whereNotNull('email')
-            ->where('email', '!=', '');
+            ->where('email', '!=', '')
+            ->where(function (Builder $notAgreedYet) use ($agreementType, $agreementVersion): void {
+                $versionColumn = $this->columnMap($agreementType)['version'];
+                $notAgreedYet->whereNull($versionColumn)->orWhere($versionColumn, '!=', $agreementVersion);
+            });
 
         if (Schema::hasColumn('users', 'block')) {
             $activeUsersQuery->where('block', 'no');

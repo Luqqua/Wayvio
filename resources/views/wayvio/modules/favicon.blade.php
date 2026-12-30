@@ -11,6 +11,8 @@
 @endphp
 @if($__faviconUrl)
 <link rel="icon" href="{{ $__faviconUrl }}">
+@elseif(isset($userinfo) && app(\App\Services\Agency\AgencyHubContext::class)->isWhiteLabelPage($userinfo))
+<link rel="icon" href="data:,">
 @elseif(file_exists(base_path("assets/wayvio/images/").findFile('favicon')))
 <link rel="icon" type="image/png" href="{{ asset('assets/wayvio/images/'.findFile('favicon')) }}">
 @else

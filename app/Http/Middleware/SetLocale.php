@@ -12,8 +12,6 @@ class SetLocale
     public function handle(Request $request, Closure $next)
     {
         $supported = array_values(array_filter((array) config('app.supported_locales', []), 'strlen'));
-        $fallback = config('app.fallback_locale', 'en');
-
         $locale = null;
 
         if (Auth::check()) {
@@ -26,7 +24,7 @@ class SetLocale
         if (!$locale) {
             // Manual language switch via ?lang=xx — persist in session for guests
             $langParam = $request->query('lang');
-            if ($langParam && $this->isSupportedLocale($langParam, $supported)) {
+            if (is_string($langParam) && $this->isSupportedLocale($langParam, $supported)) {
                 $normalized = $this->normalizeLocale($langParam, $supported);
                 session(['preferred_locale' => $normalized]);
                 $locale = $normalized;
@@ -39,25 +37,22 @@ class SetLocale
         }
 
         if (!$locale) {
-            $locale = $this->resolveBrowserLocale($request, $supported);
+            $locale = self::browserLocale($request);
         }
 
-        if (!$locale) {
-            $locale = $fallback;
-        }
-
+        $request->attributes->set('locale', $locale);
         App::setLocale($locale);
 
         return $next($request);
     }
 
-    private function resolveBrowserLocale(Request $request, array $supported): ?string
+    /**
+     * The language of the browser, as far as the app speaks it.
+     */
+    public static function browserLocale(Request $request): string
     {
-        if (empty($supported)) {
-            return null;
-        }
-
-        $supportedMap = $this->supportedLocaleMap($supported);
+        $supported = array_values(array_filter((array) config('app.supported_locales', []), 'strlen'));
+        $supportedMap = self::supportedLocaleMap($supported);
 
         foreach ($request->getLanguages() as $language) {
             $normalized = strtolower($language);
@@ -71,12 +66,12 @@ class SetLocale
             }
         }
 
-        return null;
+        return (string) config('app.fallback_locale', 'en');
     }
 
     private function isSupportedLocale(string $locale, array $supported): bool
     {
-        $supportedMap = $this->supportedLocaleMap($supported);
+        $supportedMap = self::supportedLocaleMap($supported);
         $normalized = strtolower($locale);
 
         return isset($supportedMap[$normalized]);
@@ -84,13 +79,13 @@ class SetLocale
 
     private function normalizeLocale(string $locale, array $supported): string
     {
-        $supportedMap = $this->supportedLocaleMap($supported);
+        $supportedMap = self::supportedLocaleMap($supported);
         $normalized = strtolower($locale);
 
         return $supportedMap[$normalized] ?? $locale;
     }
 
-    private function supportedLocaleMap(array $supported): array
+    private static function supportedLocaleMap(array $supported): array
     {
         $map = [];
         foreach ($supported as $locale) {

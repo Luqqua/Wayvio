@@ -79,7 +79,7 @@ class TrackPremiumAnalyticsMiddleware
 
     protected function resolveUserFromRoute(Request $request, string $routeName): ?User
     {
-        if ($routeName === 'littlelink' || $routeName === 'theme') {
+        if ($routeName === 'littlelink') {
             $slug = $request->route('littlelink');
             if (!$slug) {
                 return null;

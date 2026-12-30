@@ -38,6 +38,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Maintenance Mode
+    |--------------------------------------------------------------------------
+    |
+    | Shows the maintenance page instead of every public page. Someone who is
+    | signed in with the role admin keeps the dashboard. It is switched on and
+    | off in the .env file, followed by php artisan config:cache.
+    |
+    */
+
+    'maintenance_mode' => filter_var(env('MAINTENANCE_MODE', false), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |
@@ -186,7 +199,6 @@ return [
         Illuminate\Validation\ValidationServiceProvider::class,
         Illuminate\View\ViewServiceProvider::class,
         Laravel\Socialite\SocialiteServiceProvider::class,
-        App\Providers\LivewireServiceProvider::class,
 
 
 
@@ -258,7 +270,6 @@ return [
         'Validator' => Illuminate\Support\Facades\Validator::class,
         'View' => Illuminate\Support\Facades\View::class,
         'Socialite'=> Laravel\Socialite\Facades\Socialite::class,
-        'OEmbed' => Cohensive\OEmbed\Facades\OEmbed::class
 
     ],
 

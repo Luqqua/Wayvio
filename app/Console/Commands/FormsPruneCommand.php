@@ -57,7 +57,7 @@ class FormsPruneCommand extends Command
             'job' => 'forms:prune',
             'started_at' => $startedAt->toIso8601String(),
             'finished_at' => $finishedAt->toIso8601String(),
-            'duration_seconds' => $finishedAt->diffInSeconds($startedAt),
+            'duration_seconds' => $finishedAt->diffInSeconds($startedAt, absolute: true),
             'deleted' => $deleted,
             'refreshed_retention' => $refreshedRetention,
             'maintenance_source' => 'forms:prune',

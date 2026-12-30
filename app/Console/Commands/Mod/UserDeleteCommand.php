@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 class UserDeleteCommand extends BaseModCommand
 {
     protected $signature = 'user:delete {id}';
-    protected $description = 'Nutzer löschen.';
+    protected $description = 'Delete a user.';
 
     public function handle(): int
     {
@@ -21,7 +21,7 @@ class UserDeleteCommand extends BaseModCommand
         $id = $this->argument('id');
         $user = User::find($id);
         if (!$user) {
-            $this->error('User nicht gefunden.');
+            $this->error('User not found.');
             return Command::FAILURE;
         }
 
@@ -33,15 +33,15 @@ class UserDeleteCommand extends BaseModCommand
                 'deletion_reason' => 'admin',
             ]);
         } catch (AccountDeletionBlockedException $e) {
-            $this->error('User konnte nicht gelöscht werden: Stripe-Abo konnte nicht sicher gekündigt werden.');
+            $this->error('The user was not deleted: the Stripe subscription could not be cancelled safely.');
             return Command::FAILURE;
         } catch (\Throwable $e) {
             report($e);
-            $this->error('User konnte nicht gelöscht werden.');
+            $this->error('The user could not be deleted.');
             return Command::FAILURE;
         }
 
-        $this->info("User #{$id} gelöscht.");
+        $this->info("User #{$id} deleted.");
         return Command::SUCCESS;
     }
 }

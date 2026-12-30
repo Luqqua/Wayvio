@@ -50,7 +50,6 @@ class LoginRequest extends FormRequest
         $credentials = [
             'email' => $this->email,
             'password' => $this->password,
-            'block' => 'no',
             function ($query): void {
                 $query->where(function ($inner): void {
                     $inner->whereNull('role')
@@ -59,7 +58,14 @@ class LoginRequest extends FormRequest
             },
         ];
 
-        if (! Auth::attempt($credentials, $this->filled('remember'))) {
+        $isBlocked = false;
+        $isOpen = static function (User $user) use (&$isBlocked): bool {
+            $isBlocked = $user->block !== 'no';
+
+            return ! $isBlocked;
+        };
+
+        if (! Auth::attemptWhen($credentials, $isOpen, $this->filled('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             $matchedUser = User::query()
@@ -74,14 +80,16 @@ class LoginRequest extends FormRequest
                 status: 'failure',
                 metadata: [
                     'auth_method' => 'password',
-                    'failure_reason' => 'invalid_credentials',
+                    'failure_reason' => $isBlocked ? 'account_blocked' : 'invalid_credentials',
                     'email_hash' => app(ComplianceAuditService::class)->hashEmail((string) $this->email),
                     'two_factor_enabled' => $matchedUser ? (bool) $matchedUser->two_factor_enabled : null,
                 ]
             );
 
             throw ValidationException::withMessages([
-                'email' => __('messages.failed'),
+                'email' => $isBlocked
+                    ? __('messages.account_blocked_text', ['email' => config('billing.notifications.support_email')])
+                    : __('messages.failed'),
             ]);
         }
 

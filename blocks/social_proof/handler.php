@@ -1,34 +1,5 @@
 <?php
 
-if (!function_exists('socialProofNormalizeAvatarUrl')) {
-    function socialProofNormalizeAvatarUrl($value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $avatarUrl = trim((string) $value);
-        if ($avatarUrl === '') {
-            return null;
-        }
-
-        if (str_starts_with($avatarUrl, '/')) {
-            return $avatarUrl;
-        }
-
-        if (!filter_var($avatarUrl, FILTER_VALIDATE_URL)) {
-            return null;
-        }
-
-        $scheme = strtolower((string) parse_url($avatarUrl, PHP_URL_SCHEME));
-        if (!in_array($scheme, ['https', 'http'], true)) {
-            return null;
-        }
-
-        return $avatarUrl;
-    }
-}
-
 if (!function_exists('socialProofSanitizeTestimonials')) {
     function socialProofSanitizeTestimonials($rawTestimonials): array
     {
@@ -51,7 +22,6 @@ if (!function_exists('socialProofSanitizeTestimonials')) {
                     'max_range' => 5,
                 ],
             ]);
-            $avatarUrl = socialProofNormalizeAvatarUrl($testimonial['avatar_url'] ?? null);
 
             if ($customerName === '' || $reviewText === '' || $rating === false) {
                 continue;
@@ -61,7 +31,6 @@ if (!function_exists('socialProofSanitizeTestimonials')) {
                 'customer_name' => $customerName,
                 'rating' => (int) $rating,
                 'review_text' => $reviewText,
-                'avatar_url' => $avatarUrl,
             ];
 
             if (count($cleanTestimonials) >= 5) {
@@ -80,7 +49,7 @@ if (!function_exists('socialProofSanitizeTestimonials')) {
  * @param mixed $linkType
  * @return array
  */
-function handleLinkType($request, $linkType)
+function handleLinkType_social_proof($request, $linkType)
 {
     $sanitizedTestimonials = socialProofSanitizeTestimonials($request->input('testimonials', []));
 
@@ -101,7 +70,7 @@ function handleLinkType($request, $linkType)
             'max:5',
             function ($attribute, $value, $fail) use ($sanitizedTestimonials) {
                 if (count($sanitizedTestimonials) === 0) {
-                    $fail('Please add at least one complete testimonial.');
+                    $fail(__('Please add at least one complete testimonial.'));
                 }
             },
         ],
@@ -119,11 +88,6 @@ function handleLinkType($request, $linkType)
             'nullable',
             'string',
             'max:600',
-        ],
-        'testimonials.*.avatar_url' => [
-            'nullable',
-            'string',
-            'max:2048',
         ],
     ];
 

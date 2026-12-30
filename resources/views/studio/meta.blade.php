@@ -1,289 +1,150 @@
 @extends('layouts.sidebar')
 
+@section('content')
 @php
-  $metaEditLocked = !($canCustomize ?? false);
-  $metaRequiredTierLabel = (string) ($requiredTierLabel ?? 'Pro');
-  $subscriptionDashboardUrl = url('/dashboard/subscription');
+    $metaEditLocked = !($canCustomize ?? false);
+    $metaRequiredTierLabel = (string) ($requiredTierLabel ?? 'Pro');
+    $metaValue = static fn (string $key): string => (string) old($key, $formValues[$key] ?? '');
+    $faviconUrl = userFaviconExists($user->id) ? userFaviconUrl($user->id) : null;
 @endphp
 
-@section('content')
-<style>
-  .ls-meta-sections {
-    border-top: 1px solid #eef1f4;
-  }
+<div class="wv-page">
+  <div class="wv-page-head">
+    <div>
+      <h1>{{ __('Meta tags') }}</h1>
+      <p class="wv-page-note">{{ __('Override SEO and social meta for your page.') }}</p>
+    </div>
+  </div>
 
-  .ls-meta-section {
-    padding: 18px 0;
-  }
+  <div class="wv-sections">
+    @if ($metaEditLocked)
+      <div>
+        <x-locked :tier="$metaRequiredTierLabel" />
+        @if ($hasStoredOverrides ?? false)
+          <p class="wv-page-note">{{ __('Saved Pro meta values remain stored internally and are published again only after an upgrade.') }}</p>
+        @endif
+      </div>
+    @endif
+    <x-feedback />
 
-  .ls-meta-section + .ls-meta-section {
-    border-top: 1px solid #eef1f4;
-  }
+    <form class="wv-sections" id="meta-save-form" method="POST" action="{{ hubRoute('meta.save') }}">
+      @csrf
+      <x-section id="meta-seo" :title="__('SEO basics')">
+        <div class="card">
+          <div class="card-body wv-fields">
+            <x-field :label="__('Page title')" for="meta-title" :hint="__('Leave blank to use the default pattern.')" :error="$errors->first('title')">
+              <input type="text" id="meta-title" name="title" class="form-control" maxlength="150" value="{{ $metaValue('title') }}" placeholder="{{ $defaults['title'] }}" aria-describedby="meta-title-hint" @disabled($metaEditLocked)>
+            </x-field>
+            <x-field :label="__('Description')" for="meta-description" :error="$errors->first('description')">
+              <textarea id="meta-description" name="description" class="form-control" rows="3" maxlength="300" placeholder="{{ $defaults['description'] }}" @disabled($metaEditLocked)>{{ $metaValue('description') }}</textarea>
+            </x-field>
+            <x-field :label="__('SEO keywords')" for="meta-keywords" :hint="__('Comma-separated keywords.')" :error="$errors->first('keywords')">
+              <input type="text" id="meta-keywords" name="keywords" class="form-control" maxlength="300" value="{{ $metaValue('keywords') }}" placeholder="{{ $defaults['keywords'] }}" aria-describedby="meta-keywords-hint" @disabled($metaEditLocked)>
+            </x-field>
+          </div>
+        </div>
+      </x-section>
 
-  .ls-meta-section-title {
-    margin-bottom: 12px;
-  }
-
-  .ls-meta-footer {
-    border-top: 1px solid #eef1f4;
-    margin-top: 18px;
-    padding-top: 16px;
-  }
-</style>
-
-<div class="conatiner-fluid content-inner mt-n5 pt-0 pb-4 ls-consistent-spacing">
-  <div class="row">
-    <div class="col-lg-12">
-      <div class="card rounded">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <div>
-              <h4 class="mb-1">
-                {{ __('Meta tags') }}
-                @if($metaEditLocked)
-                  <span class="badge bg-secondary ms-2">{{ __('Locked') }}</span>
-                @endif
-              </h4>
-              <p class="mb-0 text-muted">{{ __('Override SEO and social meta for your page.') }}</p>
+      <x-section id="meta-social" :title="__('Social sharing')">
+        <div class="card">
+          <div class="card-body wv-fields">
+            <x-field :label="__('Open Graph title')" for="meta-og-title" :hint="__('If empty, uses page title.')" :error="$errors->first('og_title')">
+              <input type="text" id="meta-og-title" name="og_title" class="form-control" maxlength="150" value="{{ $metaValue('og_title') }}" placeholder="{{ $defaults['title'] }}" aria-describedby="meta-og-title-hint" @disabled($metaEditLocked)>
+            </x-field>
+            <x-field :label="__('Open Graph description')" for="meta-og-description" :hint="__('If empty, uses description.')" :error="$errors->first('og_description')">
+              <input type="text" id="meta-og-description" name="og_description" class="form-control" maxlength="300" value="{{ $metaValue('og_description') }}" placeholder="{{ $defaults['description'] }}" aria-describedby="meta-og-description-hint" @disabled($metaEditLocked)>
+            </x-field>
+            <div class="wv-field-grid">
+              <x-field :label="__('Twitter card type')" for="meta-twitter-card" :error="$errors->first('twitter_card')">
+                <select id="meta-twitter-card" name="twitter_card" class="form-select" @disabled($metaEditLocked)>
+                  <option value="">{{ __('Default') }} ({{ $defaults['twitter_card'] }})</option>
+                  @foreach (['summary', 'summary_large_image'] as $option)
+                    <option value="{{ $option }}" @selected($metaValue('twitter_card') === $option)>{{ $option }}</option>
+                  @endforeach
+                </select>
+              </x-field>
+              <x-field :label="__('OG locale')" for="meta-og-locale" :error="$errors->first('og_locale')">
+                <input type="text" id="meta-og-locale" name="og_locale" class="form-control" maxlength="20" value="{{ $metaValue('og_locale') }}" placeholder="{{ $defaults['og_locale'] }}" @disabled($metaEditLocked)>
+              </x-field>
             </div>
           </div>
-
-          @if($metaEditLocked)
-            <div class="alert alert-warning">
-              {{ __('Available from :tier.', ['tier' => $metaRequiredTierLabel]) }}
-              @if($hasStoredOverrides ?? false)
-                <div class="mt-1 mb-0 small">{{ __('Saved Pro meta values remain stored internally and are published again only after an upgrade.') }}</div>
-              @endif
-            </div>
-          @endif
-
-          @if(session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-          @endif
-
-          @if($errors->any())
-            <div class="alert alert-danger">
-              <ul class="mb-0">
-                @foreach ($errors->all() as $error)
-                  <li>{{ $error }}</li>
-                @endforeach
-              </ul>
-            </div>
-          @endif
-
-          <form id="meta-save-form" method="POST" action="{{ route('meta.save') }}" class="d-none" @if($metaEditLocked) data-meta-upsell-form @endif>
-            @csrf
-          </form>
-
-            <div class="ls-meta-sections">
-              <section class="ls-meta-section">
-                <h6 class="ls-meta-section-title">{{ __('SEO basics') }}</h6>
-                <div class="mb-3">
-                  <label class="form-label">{{ __('Page title') }}</label>
-                  <input type="text" name="title" class="form-control" form="meta-save-form" maxlength="150" value="{{ old('title', $formValues['title'] ?? '') }}" placeholder="{{ $defaults['title'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>
-                  <small class="text-muted">{{ __('Leave blank to use the default pattern.') }}</small>
-                </div>
-
-                <div class="mb-3">
-                  <label class="form-label">{{ __('Description') }}</label>
-                  <textarea name="description" class="form-control" form="meta-save-form" rows="3" maxlength="300" placeholder="{{ $defaults['description'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>{{ old('description', $formValues['description'] ?? '') }}</textarea>
-                </div>
-
-                <div class="mb-0">
-                  <label class="form-label">{{ __('SEO keywords') }}</label>
-                  <input type="text" name="keywords" class="form-control" form="meta-save-form" maxlength="300" value="{{ old('keywords', $formValues['keywords'] ?? '') }}" placeholder="{{ $defaults['keywords'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>
-                  <small class="text-muted">{{ __('Comma-separated keywords.') }}</small>
-                </div>
-              </section>
-
-              <section class="ls-meta-section">
-                <h6 class="ls-meta-section-title">{{ __('Social sharing') }}</h6>
-                <div class="row">
-                  <div class="col-md-6">
-                    <div class="mb-3">
-                      <label class="form-label">{{ __('Open Graph title') }}</label>
-                      <input type="text" name="og_title" class="form-control" form="meta-save-form" maxlength="150" value="{{ old('og_title', $formValues['og_title'] ?? '') }}" placeholder="{{ $defaults['title'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>
-                      <small class="text-muted">{{ __('If empty, uses page title.') }}</small>
-                    </div>
-                  </div>
-                  <div class="col-md-6">
-                    <div class="mb-3">
-                      <label class="form-label">{{ __('Open Graph description') }}</label>
-                      <input type="text" name="og_description" class="form-control" form="meta-save-form" maxlength="300" value="{{ old('og_description', $formValues['og_description'] ?? '') }}" placeholder="{{ $defaults['description'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>
-                      <small class="text-muted">{{ __('If empty, uses description.') }}</small>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="row">
-                  <div class="col-md-6">
-                    <div class="mb-0">
-                      <label class="form-label">{{ __('Twitter card type') }}</label>
-                      @php
-                        $twitterCardValue = old('twitter_card', $formValues['twitter_card'] ?? '');
-                      @endphp
-                      <select name="twitter_card" class="form-select" form="meta-save-form" {{ $metaEditLocked ? 'disabled' : '' }}>
-                        <option value="" {{ $twitterCardValue === '' ? 'selected' : '' }}>{{ __('Default') }} ({{ $defaults['twitter_card'] }})</option>
-                        <option value="summary" {{ $twitterCardValue === 'summary' ? 'selected' : '' }}>summary</option>
-                        <option value="summary_large_image" {{ $twitterCardValue === 'summary_large_image' ? 'selected' : '' }}>summary_large_image</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="col-md-6">
-                    <div class="mb-0 mt-3 mt-md-0">
-                      <label class="form-label">{{ __('OG locale') }}</label>
-                      <input type="text" name="og_locale" class="form-control" form="meta-save-form" maxlength="20" value="{{ old('og_locale', $formValues['og_locale'] ?? '') }}" placeholder="{{ $defaults['og_locale'] }}" {{ $metaEditLocked ? 'disabled' : '' }}>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <section class="ls-meta-section">
-                <h6 class="ls-meta-section-title">{{ __('Favicon') }}</h6>
-                @if($metaEditLocked)
-                  <p class="text-muted mb-0 small">{{ __('Available from :tier.', ['tier' => $metaRequiredTierLabel]) }}</p>
-                @else
-                  @php
-                    $__faviconUrl = userFaviconExists($user->id) ? userFaviconUrl($user->id) : null;
-                    $__faviconLimit = config('media.upload_limits.favicon', ['max_kb' => 512, 'max_width' => 256, 'max_height' => 256]);
-                    $__faviconLimitMb = max(1, (int) ceil(max(1, (int) ($__faviconLimit['max_kb'] ?? 512)) / 1024));
-                  @endphp
-                  <div class="border rounded p-3 mb-3" id="favicon-current-preview">
-                    <p class="text-uppercase text-muted small mb-2">{{ __('Preview') }}</p>
-                    @if($__faviconUrl)
-                      <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <img src="{{ $__faviconUrl }}" alt="Favicon" style="width:48px;height:48px;object-fit:contain;border:1px solid #dee2e6;border-radius:4px;padding:4px;background:#fff;">
-                        <div>
-                          <p class="text-muted small mb-2">{{ __('Custom favicon is active.') }}</p>
-                          <button type="submit" form="delete-favicon-form" class="btn btn-sm btn-outline-danger">
-                            <i class="bi bi-trash-fill"></i> {{ __('Remove') }}
-                          </button>
-                        </div>
-                      </div>
-                    @else
-                      <div class="d-inline-flex align-items-center gap-2 px-3 py-2 border rounded bg-light">
-                        <span style="width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #dee2e6;border-radius:4px;background:#fff;color:#6c757d;font-size:12px;">ICO</span>
-                        <span class="text-muted small">{{ __('No custom favicon uploaded yet.') }}</span>
-                      </div>
-                    @endif
-                  </div>
-                  <form action="{{ route('meta.favicon.save') }}" method="POST" enctype="multipart/form-data" id="favicon-upload-form">
-                    @csrf
-                    @if(request()->query('edit_user'))
-                      <input type="hidden" name="edit_user" value="{{ request()->query('edit_user') }}">
-                    @endif
-                    <div class="mb-3">
-                      <label class="form-label">{{ __('Upload favicon') }}</label>
-                      <input type="file" name="favicon" id="favicon-file-input" class="form-control" accept="image/png,image/jpeg,image/webp" data-autofill-allow="true">
-                      <div id="favicon-preview" class="mt-2" style="display:none;">
-                        <img id="favicon-preview-img" src="" alt="{{ __('Preview') }}" style="width:32px;height:32px;object-fit:contain;border:1px solid #dee2e6;border-radius:4px;">
-                        <span id="favicon-preview-name" class="ms-2 small text-muted"></span>
-                      </div>
-                      <small class="text-muted">{{ __('PNG, JPG or WebP · max :mb MB · max 256×256 px', ['mb' => $__faviconLimitMb]) }}</small>
-                    </div>
-                    <button type="submit" class="btn btn-sm btn-secondary">{{ __('Upload favicon') }}</button>
-                  </form>
-                  <script>
-                  (() => {
-                    const fileInput = document.getElementById('favicon-file-input');
-                    const preview = document.getElementById('favicon-preview');
-                    const previewImg = document.getElementById('favicon-preview-img');
-                    const previewName = document.getElementById('favicon-preview-name');
-                    if (!fileInput || !preview || !previewImg || !previewName) return;
-                    fileInput.addEventListener('change', function () {
-                      const file = this.files && this.files[0];
-                      if (file) {
-                        previewName.textContent = file.name;
-                        const reader = new FileReader();
-                        reader.onload = function (e) {
-                          previewImg.src = e.target.result;
-                          preview.style.display = '';
-                        };
-                        reader.readAsDataURL(file);
-                      } else {
-                        preview.style.display = 'none';
-                        previewImg.src = '';
-                        previewName.textContent = '';
-                      }
-                    });
-                  })();
-                  </script>
-                  @if($__faviconUrl)
-                    <form id="delete-favicon-form" method="POST" action="{{ route('meta.favicon.delete') }}" class="d-none">
-                      @csrf
-                      @method('DELETE')
-                      @if(request()->query('edit_user'))
-                        <input type="hidden" name="edit_user" value="{{ request()->query('edit_user') }}">
-                      @endif
-                    </form>
-                  @endif
-                @endif
-              </section>
-
-              <section class="ls-meta-section">
-                <h6 class="ls-meta-section-title">{{ __('Crawling & canonical') }}</h6>
-                <div class="row">
-                  <div class="col-md-4">
-                    <div class="mb-3 mb-md-0">
-                      <label class="form-label">{{ __('Robots') }}</label>
-                      @php
-                        $robotsValue = old('robots', $formValues['robots'] ?? '');
-                      @endphp
-                      <select name="robots" class="form-select" form="meta-save-form" {{ $metaEditLocked ? 'disabled' : '' }}>
-                        <option value="" {{ $robotsValue === '' ? 'selected' : '' }}>{{ __('Default') }} ({{ $defaults['robots'] }})</option>
-                        <option value="index,follow" {{ $robotsValue === 'index,follow' ? 'selected' : '' }}>index,follow</option>
-                        <option value="noindex,follow" {{ $robotsValue === 'noindex,follow' ? 'selected' : '' }}>noindex,follow</option>
-                        <option value="index,nofollow" {{ $robotsValue === 'index,nofollow' ? 'selected' : '' }}>index,nofollow</option>
-                        <option value="noindex,nofollow" {{ $robotsValue === 'noindex,nofollow' ? 'selected' : '' }}>noindex,nofollow</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div class="col-md-8">
-                    <div class="mb-0 mt-3 mt-md-0">
-                      <label class="form-label">{{ __('Canonical URL') }}</label>
-                      <input type="text" name="canonical_url" class="form-control" form="meta-save-form" maxlength="255" value="{{ old('canonical_url', $formValues['canonical_url'] ?? '') }}" placeholder="https://example.com/@username" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" onblur="this.setAttribute('readonly', 'readonly')" {{ $metaEditLocked ? 'disabled' : '' }}>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </div>
-
-            <div class="d-flex justify-content-between align-items-center ls-meta-footer">
-              <small class="text-muted">
-                @if($metaEditLocked)
-                  {{ __('Available from :tier.', ['tier' => $metaRequiredTierLabel]) }}
-                @else
-                  {{ __('Clear a field to fall back to defaults.') }}
-                @endif
-              </small>
-              @if($metaEditLocked)
-                <button type="button" class="btn btn-primary" data-upsell-redirect>{{ __('Upgrade in subscription') }}</button>
-              @else
-                <button type="submit" form="meta-save-form" class="btn btn-primary">{{ __('Save meta tags') }}</button>
-              @endif
-            </div>
         </div>
-      </div>
-    </div>
+      </x-section>
+
+      <x-section id="meta-crawling" :title="__('Crawling & canonical')">
+        <div class="card">
+          <div class="card-body wv-fields">
+            <x-field :label="__('Robots')" for="meta-robots" :error="$errors->first('robots')">
+              <select id="meta-robots" name="robots" class="form-select" @disabled($metaEditLocked)>
+                <option value="">{{ __('Default') }} ({{ $defaults['robots'] }})</option>
+                @foreach (['index,follow', 'noindex,follow', 'index,nofollow', 'noindex,nofollow'] as $option)
+                  <option value="{{ $option }}" @selected($metaValue('robots') === $option)>{{ $option }}</option>
+                @endforeach
+              </select>
+            </x-field>
+            <x-field :label="__('Canonical URL')" for="meta-canonical" :error="$errors->first('canonical_url')"
+                     :hint="$metaEditLocked ? __('Currently published canonical URL. Upgrade to change it.') : __('Leave unchanged to use the automatic page URL, or set a custom canonical URL.')">
+              <x-quiet-input id="meta-canonical" name="canonical_url" maxlength="255" inputmode="url" aria-describedby="meta-canonical-hint"
+                             :value="old('canonical_url', $formValues['canonical_url'] ?? ($defaultCanonicalUrl ?? ''))"
+                             :placeholder="$defaultCanonicalUrl ?? 'https://example.com/username'" :disabled="$metaEditLocked" />
+            </x-field>
+          </div>
+        </div>
+      </x-section>
+
+      @unless ($metaEditLocked)
+        <div class="wv-section-end">
+          <button type="submit" class="btn btn-primary">{{ __('Save meta tags') }}</button>
+          <p class="wv-card-note">{{ __('Clear a field to fall back to defaults.') }}</p>
+        </div>
+      @endunless
+    </form>
+
+    <x-section id="meta-favicon" :title="__('Favicon')" :note="$metaEditLocked ? __('Available from :tier.', ['tier' => $metaRequiredTierLabel]) : null">
+      @unless ($metaEditLocked)
+        <div class="card">
+          <div class="card-body wv-fields">
+            <div class="wv-media-row" id="favicon-current-preview">
+              @if ($faviconUrl)
+                <img class="wv-favicon" src="{{ $faviconUrl }}" alt="{{ __('Favicon') }}" width="48" height="48">
+                <p class="wv-card-note">{{ __('Custom favicon is active.') }}</p>
+                <button type="submit" form="delete-favicon-form" class="btn btn-outline-danger btn-sm">
+                  <i class="bi bi-trash" aria-hidden="true"></i>{{ __('Remove') }}
+                </button>
+              @else
+                <p class="wv-card-note">{{ __('No custom favicon uploaded yet.') }}</p>
+              @endif
+            </div>
+            <form class="wv-fields" id="favicon-upload-form" action="{{ hubRoute('meta.favicon.save') }}" method="POST" enctype="multipart/form-data">
+              @csrf
+              @if (request()->query('edit_user'))
+                <input type="hidden" name="edit_user" value="{{ request()->query('edit_user') }}">
+              @endif
+              <x-field :label="__('Upload favicon')" for="favicon-file-input" :error="$errors->first('favicon')" :hint="__('PNG, JPG or WebP · max :mb MB · max 256×256 px', ['mb' => uploadLimitMb('favicon')])">
+                <input type="file" name="favicon" id="favicon-file-input" class="form-control" accept="image/png,image/jpeg,image/webp" aria-describedby="favicon-file-input-hint" data-wv-file-preview="favicon-preview" {{ uploadLimitAttributes('favicon', __('Favicon')) }}>
+                <div class="wv-file-preview" id="favicon-preview" data-alt="{{ __('Preview') }}" hidden><span></span></div>
+              </x-field>
+              <div class="wv-form-actions">
+                <button type="submit" class="btn btn-outline-secondary">{{ __('Upload favicon') }}</button>
+              </div>
+            </form>
+            @if ($faviconUrl)
+              <form id="delete-favicon-form" method="POST" action="{{ hubRoute('meta.favicon.delete') }}" hidden>
+                @csrf
+                @method('DELETE')
+                @if (request()->query('edit_user'))
+                  <input type="hidden" name="edit_user" value="{{ request()->query('edit_user') }}">
+                @endif
+              </form>
+            @endif
+          </div>
+        </div>
+      @endunless
+    </x-section>
   </div>
 </div>
 @endsection
 
-@if($metaEditLocked)
 @push('sidebar-scripts')
-<script>
-(() => {
-  const subscriptionUrl = @json($subscriptionDashboardUrl);
-  const handleRedirect = (event) => {
-    event.preventDefault();
-    window.location.assign(subscriptionUrl);
-  };
-
-  document.querySelectorAll('[data-upsell-redirect]').forEach((button) => {
-    button.addEventListener('click', handleRedirect);
-  });
-})();
-</script>
+<script src="{{ asset('assets/js/file-preview.js') }}?v={{ filemtime(base_path('assets/js/file-preview.js')) }}"></script>
 @endpush
-@endif

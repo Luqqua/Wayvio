@@ -2,6 +2,7 @@
 
 namespace App\Services\Forms;
 
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -59,6 +60,21 @@ class FormsClient
     public function markAllRead(array $payload): array
     {
         return $this->requestJson('patch', '/api/forms/submissions/read', $payload);
+    }
+
+    /**
+     * How many messages are unread, per hub, for the start page of the dashboard. The service finds the hubs of the
+     * account itself, so no hub can be named here.
+     */
+    public function requestNewCounts(PendingRequest $request, int $accountId, string $tierLevel): mixed
+    {
+        return $request
+            ->withHeaders($this->buildHeaders())
+            ->acceptJson()
+            ->get(rtrim($this->apiBase ?: (string) config('forms.api_base'), '/') . '/api/forms/submissions/new-counts', [
+                'actor_user_id' => $accountId,
+                'tier_level' => $tierLevel,
+            ]);
     }
 
     /**

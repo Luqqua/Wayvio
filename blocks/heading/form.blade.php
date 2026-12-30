@@ -1,2 +1,3 @@
-<label for='title' class='form-label'>{{__('messages.Heading Text:')}}</label>
-<input type='text' name='title' value='{{$title}}' class='form-control' />
+<x-field :label="__('messages.Heading Text:')" for="title">
+    <input type="text" id="title" name="title" value="{{ old('title', $title) }}" class="form-control">
+</x-field>

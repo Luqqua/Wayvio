@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Services\Agency\AgencyHubQuotaManager;
 use App\Services\Billing\BillingClient;
 use App\Services\Compliance\ComplianceAuditService;
+use App\Services\Lifecycle\AccountLifecycleService;
 use App\Services\Partners\PartnersClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 use Modules\Tiers\Models\Tier;
 use Modules\Tiers\Services\SubscriptionManager;
 use Modules\Tiers\Services\TierResolver;
@@ -28,7 +31,7 @@ class CheckoutController extends Controller
     public function createCheckoutSession(Request $request): JsonResponse
     {
         $agencyMin = max(2, AgencyHubQuotaManager::minAgencyHubs());
-        $agencyMax = max($agencyMin, min(10, AgencyHubQuotaManager::maxAgencyHubs()));
+        $agencyMax = AgencyHubQuotaManager::maxBillingAgencyHubs();
         $enabledPeriods = array_values(array_filter(
             array_map('intval', (array) config('tiers.billing.enabled_periods', [1])),
             static fn (int $months): bool => in_array($months, [1, 3, 6], true)
@@ -37,14 +40,14 @@ class CheckoutController extends Controller
             $enabledPeriods = [1];
         }
 
+        $tosSnapshot = $this->complianceAudit->currentTosSnapshot();
         $validated = $request->validate([
             'tier_id' => 'required|exists:tiers,id',
             'period' => 'nullable|in:' . implode(',', $enabledPeriods),
             'hub_count' => "nullable|integer|min:{$agencyMin}|max:{$agencyMax}",
             'idempotency_key' => ['nullable', 'string', 'max:191'],
-            'terms_acknowledged' => ['required', 'accepted'],
-            'withdrawal_waiver_acknowledged' => ['required', 'accepted'],
-        ]);
+            ...$this->orderConsentRules($tosSnapshot),
+        ], $this->orderConsentMessages());
 
         $tierId = (int) $validated['tier_id'];
         $period = 1;
@@ -58,13 +61,13 @@ class CheckoutController extends Controller
 
         if ($tierSlug === $freeSlug) {
             return response()->json([
-                'error' => 'Free plan does not require checkout.',
+                'error' => __('Free plan does not require checkout.'),
             ], 422);
         }
 
         if ($currentSlug !== $freeSlug && !$this->subscriptionManager->isExpired($request->user())) {
             return response()->json([
-                'error' => 'Use the monthly plan change action for existing subscriptions.',
+                'error' => __('Use the monthly plan change action for existing subscriptions.'),
             ], 422);
         }
 
@@ -72,7 +75,7 @@ class CheckoutController extends Controller
             $hubCount = $hubCount ?? $agencyMin;
             if ($hubCount < $agencyMin || $hubCount > $agencyMax) {
                 return response()->json([
-                    'error' => "Agency plan requires {$agencyMin} to {$agencyMax} slots (owner included).",
+                    'error' => __('Agency slot count (incl. owner) must be between :min and :max.', ['min' => $agencyMin, 'max' => $agencyMax]),
                 ], 422);
             }
         }
@@ -81,7 +84,6 @@ class CheckoutController extends Controller
             $hubCount = null;
         }
 
-        $tosSnapshot = $this->complianceAudit->currentTosSnapshot();
         $estimatedAmountCents = (int) ($tier->price_1m ?? 0);
         if ($tierSlug === 'agency') {
             $agencyPlanConfig = $this->tierResolver->configForSlug($tierSlug);
@@ -91,25 +93,14 @@ class CheckoutController extends Controller
             $estimatedAmountCents += ($extraHubs * $extraHubPrice);
         }
 
-        $this->complianceAudit->record(
-            'checkout_terms_acknowledged',
-            request: $request,
-            userId: (int) $request->user()->id,
-            actorUserId: (int) $request->user()->id,
-            source: 'billing.checkout',
-            metadata: [
-                'tier_id' => $tierId,
-                'tier_slug' => $tierSlug,
-                'period_months' => $period,
-                'hub_count' => $hubCount,
-                'estimated_amount_cents' => $estimatedAmountCents,
-                'currency' => 'eur',
-                'tos_version' => $tosSnapshot['version'] ?? null,
-                'tos_url' => $tosSnapshot['url'] ?? null,
-                'tos_content_hash' => $tosSnapshot['content_hash'] ?? null,
-                'withdrawal_waiver_acknowledged' => true,
-            ]
-        );
+        $this->recordOrderConsent($request, 'billing.checkout', $tosSnapshot, [
+            'tier_id' => $tierId,
+            'tier_slug' => $tierSlug,
+            'period_months' => $period,
+            'hub_count' => $hubCount,
+            'estimated_amount_cents' => $estimatedAmountCents,
+            'currency' => 'eur',
+        ]);
 
         $msPayload = [
             'user_id' => $request->user()->id,
@@ -120,6 +111,11 @@ class CheckoutController extends Controller
             'idempotency_key' => $idempotencyKey !== '' ? $idempotencyKey : null,
             'success_url' => url('/dashboard/subscription?checkout=1&success=1&session_id={CHECKOUT_SESSION_ID}'),
             'cancel_url' => url('/dashboard/subscription?checkout=1&canceled=1'),
+            'locale' => app()->getLocale(),
+            'order_summary' => __('contract.order.stripe_summary', [
+                'plan' => $hubCount === null ? $tier->name : __('contract.order.plan_with_hubs', ['plan' => $tier->name, 'hubs' => $hubCount]),
+                'price' => displayPrice($estimatedAmountCents),
+            ]),
         ];
 
         if (!$this->billingClient->enabled()) {
@@ -148,6 +144,12 @@ class CheckoutController extends Controller
             );
 
             return response()->json(['url' => $result['url']]);
+        }
+
+        if (is_array($result) && (int) ($result['_status'] ?? 500) < 500) {
+            return response()->json([
+                'error' => $this->billingErrorMessage($result),
+            ], (int) $result['_status']);
         }
 
         return $this->billingUnavailable();
@@ -181,13 +183,17 @@ class CheckoutController extends Controller
     public function changeSubscriptionPlan(Request $request): JsonResponse
     {
         $agencyMin = max(2, AgencyHubQuotaManager::minAgencyHubs());
-        $agencyMax = max($agencyMin, min(10, AgencyHubQuotaManager::maxAgencyHubs()));
+        $agencyMax = AgencyHubQuotaManager::maxBillingAgencyHubs();
 
+        $tosSnapshot = $this->complianceAudit->currentTosSnapshot();
         $validated = $request->validate([
             'tier_id' => 'required|exists:tiers,id',
             'hub_count' => "nullable|integer|min:{$agencyMin}|max:{$agencyMax}",
             'idempotency_key' => ['nullable', 'string', 'max:191'],
-        ]);
+            'take_back' => ['sometimes', 'boolean'],
+            ...$this->orderConsentRules($tosSnapshot, ['exclude_without:terms_acknowledged']),
+        ], $this->orderConsentMessages());
+        $hasOrderConsent = isset($validated['terms_acknowledged']);
 
         $user = $request->user();
         $currentTier = $this->subscriptionManager->getUserTier($user);
@@ -196,7 +202,7 @@ class CheckoutController extends Controller
 
         if ($currentSlug === $freeSlug || $this->subscriptionManager->isExpired($user)) {
             return response()->json([
-                'error' => 'Start a new monthly subscription via checkout first.',
+                'error' => __('Start a new monthly subscription via checkout first.'),
             ], 422);
         }
 
@@ -210,7 +216,7 @@ class CheckoutController extends Controller
             && !$this->subscriptionManager->hasPendingChange($user)
         ) {
             return response()->json([
-                'error' => 'You are already on this plan.',
+                'error' => __('You are already on this plan.'),
             ], 422);
         }
 
@@ -224,9 +230,7 @@ class CheckoutController extends Controller
         $subscription = $this->subscriptionManager->getUserSubscriptionRecord($user);
         $pendingTierId = (int) ($subscription?->pending_tier_id ?? 0);
         $pendingHubCount = $subscription?->pending_hub_slots_included;
-        $alreadyScheduledCancellationWithoutPendingTier = $tierSlug === $freeSlug
-            && (bool) ($subscription?->cancel_at_period_end ?? false)
-            && $pendingTierId === 0;
+        $isAlreadyCancelled = $tierSlug === $freeSlug && (bool) ($subscription?->cancel_at_period_end ?? false);
 
         if ($pendingTierId > 0 && $pendingTierId === (int) $validated['tier_id']) {
             $samePendingAgencyHubCount = true;
@@ -240,14 +244,14 @@ class CheckoutController extends Controller
 
             if ($samePendingAgencyHubCount) {
                 return response()->json([
-                    'error' => 'This plan change is already scheduled for the next renewal.',
+                    'error' => __('This plan change is already scheduled for the next renewal.'),
                 ], 422);
             }
         }
 
-        if ($alreadyScheduledCancellationWithoutPendingTier) {
+        if ($isAlreadyCancelled) {
             return response()->json([
-                'error' => 'This plan change is already scheduled for the next renewal.',
+                'error' => __('This plan change is already scheduled for the next renewal.'),
             ], 422);
         }
 
@@ -255,11 +259,22 @@ class CheckoutController extends Controller
             return $this->billingUnavailable('billing_api_disabled');
         }
 
+        if ($hasOrderConsent) {
+            $this->recordOrderConsent($request, 'billing.change', $tosSnapshot, [
+                'tier_id' => (int) $validated['tier_id'],
+                'tier_slug' => $tierSlug,
+                'hub_count' => $hubCount,
+            ]);
+        }
+
+        // internal-apis knows whether this is an upgrade and refuses one without the consent.
         $result = $this->billingClient->changeSubscription([
             'user_id' => $user->id,
             'user_email' => $user->email,
             'tier_id' => (int) $validated['tier_id'],
             'hub_count' => $hubCount,
+            'order_consent' => $hasOrderConsent,
+            'take_back' => (bool) ($validated['take_back'] ?? false),
             'idempotency_key' => $idempotencyKey !== '' ? $idempotencyKey : null,
         ], (int) $user->id);
 
@@ -287,7 +302,7 @@ class CheckoutController extends Controller
 
             return response()->json([
                 'status' => $result['status'],
-                'message' => $result['message'] ?? 'Subscription updated.',
+                'message' => __('Subscription updated.'),
             ]);
         }
 
@@ -297,7 +312,7 @@ class CheckoutController extends Controller
     public function previewSubscriptionPlanChange(Request $request): JsonResponse
     {
         $agencyMin = max(2, AgencyHubQuotaManager::minAgencyHubs());
-        $agencyMax = max($agencyMin, min(10, AgencyHubQuotaManager::maxAgencyHubs()));
+        $agencyMax = AgencyHubQuotaManager::maxBillingAgencyHubs();
 
         $validated = $request->validate([
             'tier_id' => 'required|exists:tiers,id',
@@ -311,7 +326,7 @@ class CheckoutController extends Controller
 
         if ($currentSlug === $freeSlug || $this->subscriptionManager->isExpired($user)) {
             return response()->json([
-                'error' => 'Start a new monthly subscription via checkout first.',
+                'error' => __('Start a new monthly subscription via checkout first.'),
             ], 422);
         }
 
@@ -342,7 +357,7 @@ class CheckoutController extends Controller
         }
 
         if (is_array($result)) {
-            return response()->json($result);
+            return response()->json(Arr::only($result, ['status', 'is_upgrade', 'is_downgrade', 'is_cancellation', 'amount_due_now', 'currency']));
         }
 
         return $this->billingUnavailable();
@@ -377,26 +392,33 @@ class CheckoutController extends Controller
             $billingResult,
             $billingAttempted,
             'billing_api_unavailable',
-            'Billing API temporarily unavailable. Please retry in a few seconds.',
+            __('Billing API temporarily unavailable. Please retry in a few seconds.'),
         );
         $partnersFailure = $this->internalWebhookFailure(
             $partnersResult,
             $partnersAttempted,
             'partners_api_unavailable',
-            'Partner API temporarily unavailable. Please retry in a few seconds.',
+            __('Partner API temporarily unavailable. Please retry in a few seconds.'),
         );
 
         $billingSuccess = $billingAttempted && $billingFailure === null;
         $partnersSuccess = $partnersAttempted && $partnersFailure === null;
         $allSkippedAsIrrelevant = !$billingAttempted && !$partnersAttempted;
 
+        if ($billingSuccess) {
+            $this->restoreAfterPayment($payload);
+        }
+
         if (!$billingSuccess && !$partnersSuccess && !$allSkippedAsIrrelevant) {
+            $failureCodes = array_column(array_filter([$billingFailure, $partnersFailure]), 'code');
+            $signatureRejected = array_diff($failureCodes, ['invalid_signature', 'missing_signature']) === [];
+
             return response()->json([
                 'status' => 'error',
                 'event_type' => $eventType,
                 'billing_error' => $billingFailure,
                 'partners_error' => $partnersFailure,
-            ], 503);
+            ], $signatureRejected ? 400 : 503);
         }
 
         if ($billingFailure !== null || $partnersFailure !== null) {
@@ -444,19 +466,13 @@ class CheckoutController extends Controller
         ], (int) $request->user()->id);
 
         if (is_array($result) && isset($result['_status'])) {
-            $status = (int) $result['_status'];
-            $responsePayload = $result;
-            unset($responsePayload['_status']);
-            $responsePayload['error'] = $this->billingErrorMessage($result);
-            if (empty($responsePayload['message']) || !is_string($responsePayload['message'])) {
-                $responsePayload['message'] = $responsePayload['error'];
-            }
-
-            return response()->json($responsePayload, $status);
+            return response()->json([
+                'error' => $this->billingErrorMessage($result),
+            ], (int) $result['_status']);
         }
 
         if (is_array($result) && !empty($result['status'])) {
-            return response()->json($result);
+            return response()->json(['status' => $result['status']]);
         }
 
         return $this->billingUnavailable();
@@ -465,8 +481,8 @@ class CheckoutController extends Controller
     private function billingUnavailable(string $error = 'billing_api_unavailable'): JsonResponse
     {
         $message = $error === 'billing_api_disabled'
-            ? 'Billing API is disabled.'
-            : 'Billing API temporarily unavailable. Please retry in a few seconds.';
+            ? __('Billing API is disabled.')
+            : __('Billing API temporarily unavailable. Please retry in a few seconds.');
 
         return response()->json([
             'error' => $error,
@@ -475,24 +491,96 @@ class CheckoutController extends Controller
     }
 
     /**
+     * @param array<string, mixed> $tosSnapshot
+     * @param list<string> $condition
+     * @return array<string, array<int, mixed>>
+     */
+    private function orderConsentRules(array $tosSnapshot, array $condition = []): array
+    {
+        return [
+            'terms_acknowledged' => [...$condition, 'required', 'accepted'],
+            'terms_version' => [...$condition, 'required', Rule::in([$tosSnapshot['version']])],
+            'withdrawal_waiver_acknowledged' => [...$condition, 'required', 'accepted'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function orderConsentMessages(): array
+    {
+        return ['terms_version.*' => __('The terms have changed. Please reload the page and agree to the current version.')];
+    }
+
+    /**
+     * @param array<string, mixed> $tosSnapshot
+     * @param array<string, mixed> $order
+     */
+    private function recordOrderConsent(Request $request, string $source, array $tosSnapshot, array $order): void
+    {
+        $userId = (int) $request->user()->id;
+
+        $this->complianceAudit->record(
+            'checkout_terms_acknowledged',
+            request: $request,
+            userId: $userId,
+            actorUserId: $userId,
+            source: $source,
+            metadata: [
+                ...$order,
+                'tos_version' => $tosSnapshot['version'] ?? null,
+                'tos_url' => $tosSnapshot['url'] ?? null,
+                'tos_content_hash' => $tosSnapshot['content_hash'] ?? null,
+                'withdrawal_waiver_acknowledged' => true,
+            ]
+        );
+        $this->complianceAudit->recordAgreementAcceptance(
+            user: $request->user(),
+            agreementType: 'agb',
+            request: $request,
+            actorUserId: $userId,
+            source: $source,
+        );
+    }
+
+    /**
+     * Only texts of our own. The service answers in English and names Stripe, so its text never reaches the customer.
+     *
      * @param array<string,mixed> $result
      */
     private function billingErrorMessage(array $result): string
     {
-        $error = $result['error'] ?? null;
-        if (is_array($error) && !empty($error['message']) && is_string($error['message'])) {
-            return $error['message'];
+        return match (data_get($result, 'error.code')) {
+            'open_payment_exists' => __('There is still an open payment for your previous subscription. Please settle it first under “Payment & invoices”.'),
+            'subscription_already_running' => __('A subscription is already running for your account. You can see it under “Payment & invoices”. If your plan is missing here, please contact support.'),
+            'payment_declined' => __('The payment was declined, your plan stays as it is. Please check your payment method under “Payment & invoices”.'),
+            'order_consent_required' => __('Please agree to the terms and confirm the note on withdrawal to start checkout.'),
+            'subscription_already_ends' => __('Your contract ends before a smaller plan could start. Take back the cancellation first.'),
+            'subscription_change_already_scheduled' => __('This plan change is already scheduled for the next renewal.'),
+            'no_subscription_change' => __('Choose a different agency hub count to update the current plan.'),
+            default => (int) ($result['_status'] ?? 0) >= 500
+                ? __('Billing API temporarily unavailable. Please retry in a few seconds.')
+                : __('That did not work. Please reload this page and try again.'),
+        };
+    }
+
+    /**
+     * Runs after the answer to Stripe, because opening domains waits for Cloudflare.
+     */
+    private function restoreAfterPayment(string $payload): void
+    {
+        $customerId = data_get(json_decode($payload, true), 'data.object.customer');
+        if (!is_string($customerId) || $customerId === '') {
+            return;
         }
 
-        if (is_string($error) && $error !== '') {
-            return $error;
-        }
-
-        if (!empty($result['message']) && is_string($result['message'])) {
-            return $result['message'];
-        }
-
-        return 'Unable to update subscription.';
+        app()->terminating(static function () use ($customerId): void {
+            try {
+                app(AccountLifecycleService::class)->restoreAfterPayment($customerId);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     private function parseStripeEventType(string $payload): ?string

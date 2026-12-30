@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 class ReportProcessedCommand extends BaseModCommand
 {
     protected $signature = 'report:processed {report_id} {--undo} {--by-user=}';
-    protected $description = 'Meldung als bearbeitet markieren oder zurücksetzen.';
+    protected $description = 'Mark a report as processed or reopen it.';
 
     public function handle(): int
     {
@@ -19,11 +19,11 @@ class ReportProcessedCommand extends BaseModCommand
 
         $report = PageReport::withTrashed()->find((int) $this->argument('report_id'));
         if (!$report) {
-            $this->error('Meldung nicht gefunden.');
+            $this->error('Report not found.');
             return Command::FAILURE;
         }
         if ($report->trashed()) {
-            $this->error('Meldung ist gelöscht. Erst wiederherstellen.');
+            $this->error('The report is deleted. Restore it first.');
             return Command::FAILURE;
         }
 
@@ -31,12 +31,12 @@ class ReportProcessedCommand extends BaseModCommand
         $byUserOption = $this->option('by-user');
         if ($byUserOption !== null && $byUserOption !== '') {
             if (!ctype_digit((string) $byUserOption)) {
-                $this->error('--by-user muss numerisch sein.');
+                $this->error('--by-user must be a number.');
                 return Command::FAILURE;
             }
             $processedBy = User::find((int) $byUserOption);
             if (!$processedBy) {
-                $this->error('User für --by-user nicht gefunden.');
+                $this->error('User for --by-user not found.');
                 return Command::FAILURE;
             }
         }
@@ -46,7 +46,7 @@ class ReportProcessedCommand extends BaseModCommand
             $report->processed_at = null;
             $report->processed_by_user_id = null;
             $report->save();
-            $this->info("Meldung #{$report->id} auf offen zurückgesetzt.");
+            $this->info("Report #{$report->id} is open again.");
             return Command::SUCCESS;
         }
 
@@ -55,7 +55,7 @@ class ReportProcessedCommand extends BaseModCommand
         $report->processed_by_user_id = $processedBy?->id;
         $report->save();
 
-        $this->info("Meldung #{$report->id} als bearbeitet markiert.");
+        $this->info("Report #{$report->id} marked as processed.");
         return Command::SUCCESS;
     }
 }

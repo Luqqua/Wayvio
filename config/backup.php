@@ -160,12 +160,12 @@ return [
     'notifications' => [
 
         'notifications' => [
-            \Spatie\Backup\Notifications\Notifications\BackupHasFailed::class => ['mail'],
-            \Spatie\Backup\Notifications\Notifications\UnhealthyBackupWasFound::class => ['mail'],
-            \Spatie\Backup\Notifications\Notifications\CleanupHasFailed::class => ['mail'],
-            \Spatie\Backup\Notifications\Notifications\BackupWasSuccessful::class => ['mail'],
-            \Spatie\Backup\Notifications\Notifications\HealthyBackupWasFound::class => ['mail'],
-            \Spatie\Backup\Notifications\Notifications\CleanupWasSuccessful::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\UnhealthyBackupWasFoundNotification::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\CleanupHasFailedNotification::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\BackupWasSuccessfulNotification::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\HealthyBackupWasFoundNotification::class => ['mail'],
+            \Spatie\Backup\Notifications\Notifications\CleanupWasSuccessfulNotification::class => ['mail'],
         ],
 
         /*
@@ -278,9 +278,10 @@ return [
 
             /*
              * After cleaning up the backups remove the oldest backup until
-             * this amount of megabytes has been reached.
+             * this amount of megabytes has been reached. 0 or empty means
+             * no limit, which the package only understands as null.
              */
-            'delete_oldest_backups_when_using_more_megabytes_than' => max(0, (int) env('BACKUP_RETENTION_MAX_MB', 0)),
+            'delete_oldest_backups_when_using_more_megabytes_than' => max(0, (int) env('BACKUP_RETENTION_MAX_MB', 0)) ?: null,
         ],
     ],
 

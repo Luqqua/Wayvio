@@ -7,7 +7,7 @@
  * @param mixed $linkType The link type information.
  * @return array The prepared link data.
  */
-function handleLinkType($request, $linkType) {
+function handleLinkType_vcard($request, $linkType) {
 
     $rules = [];
 
@@ -26,6 +26,7 @@ function handleLinkType($request, $linkType) {
         'title' => $request->link_title,
         'link' => json_encode($data), // Encode the vCard data as JSON
         'button_id' => "96",
+        'use_button_style' => $request->boolean('use_button_style'),
     ];
 
     return ['rules' => $rules, 'linkData' => $linkData];

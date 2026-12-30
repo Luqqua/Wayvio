@@ -4,6 +4,8 @@
 
 namespace App\Services\Analytics;
 
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -45,7 +47,10 @@ class AnalyticsClient
             // Ingest endpoint acknowledges async processing with 202 Accepted.
             return $response->successful();
         } catch (Throwable $e) {
-            Log::debug('Analytics microservice unreachable', ['message' => $e->getMessage()]);
+            // Every visit sends an event, one entry in five minutes is enough to notice an outage
+            if (Cache::add('analytics.unreachable-logged', true, now()->addMinutes(5))) {
+                Log::warning('Analytics microservice unreachable', ['message' => $e->getMessage()]);
+            }
             return false;
         }
     }
@@ -83,9 +88,24 @@ class AnalyticsClient
 
             return $response->json() ?? [];
         } catch (Throwable $e) {
-            Log::debug('Analytics aggregate request failed', ['message' => $e->getMessage()]);
+            Log::warning('Analytics aggregate request failed', ['message' => $e->getMessage()]);
             return [];
         }
+    }
+
+    /**
+     * Views and clicks of the last seven days for the start page of the dashboard. The service finds the hubs of the
+     * account itself, so no hub can be named here.
+     */
+    public function requestWeek(PendingRequest $request, int $accountId, string $tierLevel): mixed
+    {
+        return $request
+            ->withHeaders($this->buildHeaders())
+            ->acceptJson()
+            ->get(rtrim($this->apiBase ?: (string) config('analytics.api_base'), '/') . '/api/aggregates/week', [
+                'actor_user_id' => $accountId,
+                'tier_level' => $tierLevel,
+            ]);
     }
 
     /**

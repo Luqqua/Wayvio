@@ -36,6 +36,8 @@
 /* Disable this if you don't want rounded avatars for users */
 .rounded-avatar {
   border-radius: 50%;
+  width: 200px;
+  height: 200px;
 }
 
 /* Social icon
@@ -70,6 +72,12 @@ button {
   border-radius: 8px;
   cursor: pointer;
  }
+
+/* Link buttons share the template padding; native <button> elements keep the padding above */
+.button {
+  padding: 20px;
+}
+
 button:hover,
 .button:focus {
   color: #333;

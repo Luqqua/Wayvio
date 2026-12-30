@@ -26,10 +26,10 @@ class EnforceTierLimits
         $limits = $this->manager->userLimitStatus($user);
         $activeUserId = $this->agencyContext->editingUserId($user, $request);
 
-        if ($request->is('studio/edit-link') && $request->isMethod('post') && !$request->filled('linkid')) {
+        if ($request->is('studio/edit-link') && $request->isMethod('post') && $request->integer('linkid') <= 0) {
             $linksCount = Link::withDisabled()->where('user_id', $activeUserId)->count();
             if ($linksCount >= $limits['max_links_per_page']) {
-                abort(403, 'Link limit reached for your tier.');
+                return redirect()->route('showLinks')->with('error', __('You have used all blocks of your plan.'));
             }
         }
 

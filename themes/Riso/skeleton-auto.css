@@ -8,12 +8,12 @@
 html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
-  overflow-x: hidden; overflow-x: clip; background-color: #EADDD0; overscroll-behavior-x: none;
+  overflow-x: hidden; overflow-x: clip; background-color: #f2eee5; overscroll-behavior-x: none;
 }
 
 html::before {
   content: ""; position: fixed; top: -220px; right: 0; bottom: -220px; left: 0;
-  pointer-events: none; z-index: -3; background: #EADDD0;
+  pointer-events: none; z-index: -3; background: #f2eee5;
   -webkit-transform: translateZ(0); transform: translateZ(0); will-change: transform;
 }
 
@@ -60,7 +60,7 @@ a, a:hover, a:focus, a:active { color: var(--accentColor); text-decoration: none
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
   body::before {
-    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    content: ""; position: fixed; top: -120px; right: 0; bottom: -120px; left: 0;
     pointer-events: none; z-index: -1;
     background: oklch(0.95 0.012 85);
   }

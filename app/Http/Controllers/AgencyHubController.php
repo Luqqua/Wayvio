@@ -9,6 +9,7 @@ use App\Services\Agency\AgencyHubQuotaManager;
 use App\Services\Compliance\ComplianceAuditService;
 use App\Services\Hubs\HubPublicationService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -32,15 +33,31 @@ class AgencyHubController extends Controller
     {
         $agencyUser = $request->user();
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
 
         $sidebar = $this->agencyContext->sidebarData($agencyUser, $request);
-        $managedHubs = AgencyHub::query()
+        $hubSearch = trim((string) $request->query('q', ''));
+
+        $managedHubsQuery = AgencyHub::query()
             ->with('managedUser')
-            ->where('agency_user_id', (int) $agencyUser->id)
+            ->where('agency_user_id', (int) $agencyUser->id);
+
+        if ($hubSearch !== '') {
+            $managedHubsQuery->where(function ($query) use ($hubSearch): void {
+                $query->where('display_name', 'like', '%'.$hubSearch.'%')
+                    ->orWhereHas('managedUser', function ($userQuery) use ($hubSearch): void {
+                        $userQuery->where('name', 'like', '%'.$hubSearch.'%')
+                            ->orWhere('littlelink_name', 'like', '%'.$hubSearch.'%')
+                            ->orWhere('email', 'like', '%'.$hubSearch.'%');
+                    });
+            });
+        }
+
+        $managedHubs = $managedHubsQuery
             ->orderBy('created_at')
-            ->get();
+            ->paginate(20)
+            ->withQueryString();
 
         $subscription = UserSubscription::query()
             ->where('user_id', (int) $agencyUser->id)
@@ -55,6 +72,7 @@ class AgencyHubController extends Controller
         return view('agency.hubs', [
             'agencySidebar' => $sidebar,
             'managedHubs' => $managedHubs,
+            'hubSearch' => $hubSearch,
             'reactivationSlotsAvailable' => $reactivationSlotsAvailable,
             'graceBanner' => [
                 'active' => $graceEndsAt !== null && now()->lt($graceEndsAt),
@@ -65,10 +83,76 @@ class AgencyHubController extends Controller
         ]);
     }
 
+    public function search(Request $request): JsonResponse
+    {
+        $agencyUser = $request->user();
+        if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
+        }
+
+        $query = trim((string) $request->query('q', ''));
+        $activeUserId = $this->agencyContext->editingUserId($agencyUser, $request);
+        $limit = 10;
+        $results = [];
+
+        $ownerName = trim((string) (($agencyUser->name ?? '') ?: ($agencyUser->littlelink_name ?? '')));
+        $ownerSlug = trim((string) ($agencyUser->littlelink_name ?? ''));
+        $ownerSearch = strtolower($ownerName.' '.$ownerSlug.' '.(string) ($agencyUser->email ?? ''));
+        if ($query === '' || str_contains($ownerSearch, strtolower($query))) {
+            $results[] = [
+                'id' => (int) $agencyUser->id,
+                'name' => $ownerName !== '' ? $ownerName : 'Owner',
+                'slug' => $ownerSlug !== '' ? $ownerSlug : null,
+                'is_owner' => true,
+                'is_active' => (int) $activeUserId === (int) $agencyUser->id,
+            ];
+        }
+
+        $hubsQuery = AgencyHub::query()
+            ->with('managedUser:id,name,email,littlelink_name')
+            ->where('agency_user_id', (int) $agencyUser->id)
+            ->where('status', 'active');
+
+        if ($query !== '') {
+            $hubsQuery->where(function ($builder) use ($query): void {
+                $builder->where('display_name', 'like', '%'.$query.'%')
+                    ->orWhereHas('managedUser', function ($userQuery) use ($query): void {
+                        $userQuery->where('name', 'like', '%'.$query.'%')
+                            ->orWhere('littlelink_name', 'like', '%'.$query.'%')
+                            ->orWhere('email', 'like', '%'.$query.'%');
+                    });
+            });
+        }
+
+        $hubs = $hubsQuery
+            ->orderBy('created_at')
+            ->limit(max(0, $limit - count($results)))
+            ->get();
+
+        foreach ($hubs as $hub) {
+            $managedUser = $hub->managedUser;
+            $name = trim((string) (($managedUser?->name ?? '') ?: ($managedUser?->littlelink_name ?? '') ?: $hub->display_name));
+            $slug = trim((string) ($managedUser?->littlelink_name ?? ''));
+            $results[] = [
+                'id' => (int) $hub->managed_user_id,
+                'name' => $name !== '' ? $name : 'Hub #'.(int) $hub->managed_user_id,
+                'slug' => $slug !== '' ? $slug : null,
+                'is_owner' => false,
+                'is_active' => (int) $activeUserId === (int) $hub->managed_user_id,
+            ];
+        }
+
+        return response()->json([
+            'results' => $results,
+            'has_more' => count($results) >= $limit,
+        ]);
+    }
+
     public function switch(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'managed_user_id' => ['required', 'integer', 'min:1'],
+            'redirect_to' => ['nullable', 'string', 'max:2048'],
         ]);
 
         $switched = $this->agencyContext->switchHub(
@@ -79,11 +163,22 @@ class AgencyHubController extends Controller
 
         if (!$switched) {
             return back()->withErrors([
-                'hub' => 'The selected hub is not available for your agency account.',
+                'hub' => __('The selected hub is not available for your agency account.'),
             ]);
         }
 
-        return redirect('/studio/links')->with('success', 'Hub context updated.');
+        $redirectTo = trim((string) ($validated['redirect_to'] ?? ''));
+        if ($redirectTo !== '') {
+            $appUrl = rtrim(url('/'), '/');
+            if (
+                str_starts_with($redirectTo, $appUrl.'/')
+                || ($redirectTo[0] === '/' && !str_starts_with($redirectTo, '//'))
+            ) {
+                return redirect()->to($redirectTo)->with('success', __('Hub context updated.'));
+            }
+        }
+
+        return redirect('/studio/links')->with('success', __('Hub context updated.'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -91,11 +186,8 @@ class AgencyHubController extends Controller
         $agencyUser = $request->user();
 
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
-
-        $locale = strtolower((string) ($agencyUser->locale ?? app()->getLocale() ?? 'en'));
-        $isGerman = str_starts_with($locale, 'de');
 
         $normalizedSlug = Str::lower(trim((string) $request->input('littlelink_name', '')));
         $request->merge(['littlelink_name' => $normalizedSlug]);
@@ -108,22 +200,16 @@ class AgencyHubController extends Controller
                 'min:2',
                 'max:25',
                 'regex:/^[a-z0-9._-]+$/',
-                Rule::notIn(reservedSlugs()),
+                'notreserved',
                 'isunique:users,id,0',
             ],
             'littlelink_description' => ['nullable', 'string', 'max:255'],
         ], [
-            'littlelink_name.regex' => $isGerman
-                ? 'Der Hub-Slug darf nur Kleinbuchstaben, Zahlen, Punkte, Bindestriche und Unterstriche enthalten (keine Leerzeichen).'
-                : 'The hub slug may only contain lowercase letters, numbers, dots, dashes, and underscores (no spaces).',
-            'littlelink_name.isunique' => $isGerman
-                ? 'Dieser Hub-Slug ist bereits vergeben. Bitte wähle einen anderen.'
-                : 'This hub slug is already taken. Please choose a different one.',
-            'littlelink_name.not_in' => $isGerman
-                ? 'Dieser Hub-Slug ist reserviert. Bitte wähle einen anderen.'
-                : 'This hub slug is reserved. Please choose a different one.',
+            'littlelink_name.regex' => __('Use lowercase letters, digits, dots, hyphens and underscores only.'),
+            'littlelink_name.isunique' => __('This ending is already taken. Please choose another one.'),
+            'littlelink_name.notreserved' => __('This ending is reserved. Please choose another one.'),
         ], [
-            'littlelink_name' => $isGerman ? 'Hub-Slug' : 'hub slug',
+            'littlelink_name' => __('URL ending'),
         ]);
 
         $hub = $this->agencyContext->createHub($agencyUser, [
@@ -145,14 +231,14 @@ class AgencyHubController extends Controller
             ]
         );
 
-        return redirect()->route('agency.hubs.index')->with('success', 'Managed hub created.');
+        return redirect()->route('agency.hubs.index')->with('success', __('Managed hub created.'));
     }
 
     public function prune(Request $request): RedirectResponse
     {
         $agencyUser = $request->user();
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
 
         $validated = $request->validate([
@@ -178,7 +264,7 @@ class AgencyHubController extends Controller
 
         $suspended = (int) ($result['removed'] ?? 0);
         if ($suspended <= 0) {
-            return back()->with('success', 'No hubs deactivated. You are already within quota.');
+            return back()->with('success', __('No hubs deactivated. You are already within quota.'));
         }
 
         $labels = collect((array) ($result['removed_hubs'] ?? []))
@@ -212,19 +298,19 @@ class AgencyHubController extends Controller
             ]
         );
 
-        return back()->with('success', 'Deactivated '.$suspended.' hub(s): '.$labels);
+        return back()->with('success', __('Deactivated hubs: :names', ['names' => $labels]));
     }
 
     public function destroy(Request $request, int $managedUserId): RedirectResponse
     {
         $agencyUser = $request->user();
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
 
         if ($managedUserId <= 0 || $managedUserId === (int) $agencyUser->id) {
             return back()->withErrors([
-                'hub' => 'Invalid managed hub selection.',
+                'hub' => __('Invalid managed hub selection.'),
             ]);
         }
 
@@ -234,7 +320,7 @@ class AgencyHubController extends Controller
             ->first();
         if (!$hub) {
             return back()->withErrors([
-                'hub' => 'The selected hub is not available for your agency account.',
+                'hub' => __('The selected hub is not available for your agency account.'),
             ]);
         }
 
@@ -243,7 +329,7 @@ class AgencyHubController extends Controller
             $suspended = $this->lifecycleService->suspendHubByUser($agencyUser, $managedUserId);
             if (!$suspended) {
                 return back()->withErrors([
-                    'hub' => 'Hub could not be deactivated.',
+                    'hub' => __('Hub could not be deactivated.'),
                 ]);
             }
 
@@ -259,19 +345,19 @@ class AgencyHubController extends Controller
                 ]
             );
 
-            return back()->with('success', 'Managed hub deactivated.');
+            return back()->with('success', __('Managed hub deactivated.'));
         }
 
         if (!in_array($status, ['suspended', 'pending_deletion'], true)) {
             return back()->withErrors([
-                'hub' => 'This hub cannot be deleted in its current state.',
+                'hub' => __('This hub cannot be deleted in its current state.'),
             ]);
         }
 
         $deleted = $this->lifecycleService->permanentlyDeleteHubByUser($agencyUser, $managedUserId);
         if (!$deleted) {
             return back()->withErrors([
-                'hub' => 'Hub could not be deleted. Please try again.',
+                'hub' => __('Hub could not be deleted. Please try again.'),
             ]);
         }
 
@@ -286,18 +372,15 @@ class AgencyHubController extends Controller
             ]
         );
 
-        return back()->with('success', 'Managed hub permanently deleted.');
+        return back()->with('success', __('Managed hub permanently deleted.'));
     }
 
     public function setPublication(Request $request, int $managedUserId): RedirectResponse
     {
         $agencyUser = $request->user();
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
-
-        $locale = strtolower((string) ($agencyUser->locale ?? app()->getLocale() ?? 'en'));
-        $isGerman = str_starts_with($locale, 'de');
 
         $validated = $request->validate([
             'publish' => ['required', 'boolean'],
@@ -311,9 +394,7 @@ class AgencyHubController extends Controller
 
         if (!$hub || !$hub->managedUser) {
             return back()->withErrors([
-                'hub' => $isGerman
-                    ? 'Der ausgewählte Hub ist für deinen Agency-Account nicht verfügbar.'
-                    : 'The selected hub is not available for your agency account.',
+                'hub' => __('The selected hub is not available for your agency account.'),
             ]);
         }
 
@@ -353,26 +434,26 @@ class AgencyHubController extends Controller
     {
         $agencyUser = $request->user();
         if (!$this->agencyContext->isAgencyAccount($agencyUser)) {
-            abort(403, 'Managed hubs are only available on the Agency plan.');
+            abort(403, __('Managed hubs are only available on the Agency plan.'));
         }
 
         if ($managedUserId <= 0 || $managedUserId === (int) $agencyUser->id) {
             return back()->withErrors([
-                'hub' => 'Invalid managed hub selection.',
+                'hub' => __('Invalid managed hub selection.'),
             ]);
         }
 
         $availableSlots = max(0, (int) ($this->agencyContext->slotSummary($agencyUser)['available'] ?? 0));
         if ($availableSlots <= 0) {
             return back()->withErrors([
-                'hub' => 'Hub could not be reactivated. Ensure a free hub slot is available.',
+                'hub' => __('Hub could not be reactivated. Ensure a free hub slot is available.'),
             ]);
         }
 
         $reactivated = $this->lifecycleService->reactivateHubByUser($agencyUser, $managedUserId, false);
         if (!$reactivated) {
             return back()->withErrors([
-                'hub' => 'Hub could not be reactivated. The selected hub may no longer be suspended.',
+                'hub' => __('Hub could not be reactivated. The selected hub may no longer be suspended.'),
             ]);
         }
 
@@ -387,6 +468,6 @@ class AgencyHubController extends Controller
             ]
         );
 
-        return back()->with('success', 'Managed hub reactivated.');
+        return back()->with('success', __('Managed hub reactivated.'));
     }
 }

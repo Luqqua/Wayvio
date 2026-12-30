@@ -33,7 +33,9 @@ class ResolveTenantContext
                 $this->logFailure($request, $e);
 
                 if ($isTenantProtectedRoute) {
-                    abort($e->statusCode(), 'Tenant context validation failed.');
+                    abort($e->statusCode(), $e->reasonCode() === TenantResolver::REASON_HUB_UNAVAILABLE
+                        ? __('messages.hub_unavailable', [], $request->user()?->locale)
+                        : 'Tenant context validation failed.');
                 }
             }
         }

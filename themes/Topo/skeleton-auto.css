@@ -9,7 +9,7 @@ html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
   overflow-x: hidden; overflow-x: clip;
-  background-color: #DDD4C6;
+  background-color: #f5ead9;
   overscroll-behavior-x: none;
 }
 
@@ -17,7 +17,7 @@ html::before {
   content: ""; position: fixed;
   top: -220px; right: 0; bottom: -220px; left: 0;
   pointer-events: none; z-index: -3;
-  background: #DDD4C6;
+  background: #f5ead9;
   -webkit-transform: translateZ(0); transform: translateZ(0);
   will-change: transform;
 }
@@ -38,13 +38,15 @@ a, a:hover, a:focus, a:active { color: var(--accentColor); text-decoration: none
 
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
-  body::before {
-    content: ""; position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
-    pointer-events: none; z-index: -1;
+  body {
     background: repeating-radial-gradient(circle at 28% 38%, oklch(0.30 0.05 220 / 0.18) 0 1px, transparent 1px 22px),
     repeating-radial-gradient(circle at 78% 72%, oklch(0.30 0.05 220 / 0.14) 0 1px, transparent 1px 28px),
     radial-gradient(120% 90% at 50% 50%, oklch(0.96 0.02 80) 0%, oklch(0.92 0.03 75) 100%);
+    background-color: #f5ead9;
+    background-attachment: scroll;
+    background-size: auto, auto, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat;
+    background-position: top left, top left, center;
   }
 }
 
@@ -53,6 +55,8 @@ body {
   padding: 0;
   width: 100%;
   max-width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   background-color: transparent;
   position: relative;
   isolation: isolate;

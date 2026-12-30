@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Modules\Tiers\Models\Tier;
 use App\Services\Agency\AgencyHubQuotaManager;
+use App\Services\Exceptions\ActiveStripeSubscriptionException;
 use Modules\Tiers\Services\TierResolver;
 use Carbon\Carbon;
 
@@ -22,7 +23,7 @@ class TierSetCommand extends BaseModCommand
         {--delete= : Comma-separated managed hub IDs or slugs to deactivate first}
         {--strategy=least_links : least_links|newest|oldest}
         {--dry-run : Show hub deactivations without applying changes}';
-    protected $description = 'Tier eines Users setzen inkl. Agency-Hub-Quota, Laufzeit und kontrollierter Hub-Deaktivierung.';
+    protected $description = 'Set the tier of a user with hub quota, expiry and controlled deactivation of hubs.';
 
     public function handle(AgencyHubQuotaManager $quotaManager): int
     {
@@ -32,7 +33,7 @@ class TierSetCommand extends BaseModCommand
 
         $user = User::find($this->argument('user_id'));
         if (!$user) {
-            $this->error('User nicht gefunden.');
+            $this->error('User not found.');
             return Command::FAILURE;
         }
 
@@ -40,7 +41,7 @@ class TierSetCommand extends BaseModCommand
         $slug = $resolver->normalizeSlug(strtolower($this->argument('tier')));
         $tier = Tier::where('slug', $slug)->first();
         if (!$tier) {
-            $this->error('Tier nicht gefunden: '.$slug);
+            $this->error('Tier not found: '.$slug);
             return Command::FAILURE;
         }
 
@@ -53,7 +54,7 @@ class TierSetCommand extends BaseModCommand
         $agencyMinHubs = AgencyHubQuotaManager::minAgencyHubs();
         $agencyMaxHubs = AgencyHubQuotaManager::maxAgencyHubs();
         if (!in_array($strategy, AgencyHubQuotaManager::STRATEGIES, true)) {
-            $this->error('Ungültige strategy. Erlaubt: '.implode(', ', AgencyHubQuotaManager::STRATEGIES));
+            $this->error('Invalid strategy. Allowed: '.implode(', ', AgencyHubQuotaManager::STRATEGIES));
             return Command::FAILURE;
         }
 
@@ -63,18 +64,18 @@ class TierSetCommand extends BaseModCommand
                 try {
                     $expiresAt = Carbon::parse($expiresInput);
                 } catch (\Throwable $e) {
-                    $this->error('Ungültiges expires-Datum. Erwartet z. B. 2024-12-31');
+                    $this->error('Invalid expiry date. Expected format: 2024-12-31');
                     return Command::FAILURE;
                 }
             } elseif ($monthsInput !== null) {
                 $months = (int) $monthsInput;
                 if ($months <= 0) {
-                    $this->error('Ungültiger months-Wert. Muss > 0 sein.');
+                    $this->error('Invalid number of months. It must be greater than 0.');
                     return Command::FAILURE;
                 }
                 $expiresAt = Carbon::now()->addMonths($months);
             } else {
-                $this->error('Bitte für nicht-free ein Ablauf setzen: --expires=YYYY-MM-DD oder --months=<n>.');
+                $this->error('A paid tier needs an expiry: --expires=YYYY-MM-DD or --months=<n>.');
                 return Command::FAILURE;
             }
         }
@@ -83,22 +84,27 @@ class TierSetCommand extends BaseModCommand
         if ($hubsInput !== null && $hubsInput !== '') {
             $agencyHubSlots = (int) $hubsInput;
             if ($agencyHubSlots < $agencyMinHubs || $agencyHubSlots > $agencyMaxHubs) {
-                $this->error('Agency hubs müssen zwischen '.$agencyMinHubs.' und '.$agencyMaxHubs.' liegen.');
+                $this->error('Agency hubs must be between '.$agencyMinHubs.' and '.$agencyMaxHubs.'.');
                 return Command::FAILURE;
             }
         }
 
         $preferredDeleteIds = $this->resolveDeleteSelection($user, (string) $this->option('delete'));
 
-        $result = $quotaManager->applyTierTransition(
-            $user,
-            $tier,
-            $expiresAt,
-            $agencyHubSlots,
-            $preferredDeleteIds,
-            $strategy,
-            $dryRun
-        );
+        try {
+            $result = $quotaManager->applyTierTransition(
+                $user,
+                $tier,
+                $expiresAt,
+                $agencyHubSlots,
+                $preferredDeleteIds,
+                $strategy,
+                $dryRun
+            );
+        } catch (ActiveStripeSubscriptionException $e) {
+            $this->error($e->getMessage());
+            return Command::FAILURE;
+        }
 
         $this->line('Tier: '.$slug);
         $this->line('Managed hubs: '.(int) Arr::get($result, 'used', 0).' -> target '.(int) Arr::get($result, 'target_managed_slots', Arr::get($result, 'target', 0)));
@@ -122,17 +128,17 @@ class TierSetCommand extends BaseModCommand
         }
 
         if (!empty($result['unresolved_preferences'])) {
-            $this->warn('Nicht auflösbare Deactivate-Auswahl: '.implode(', ', $result['unresolved_preferences']));
+            $this->warn('Hubs that were not found: '.implode(', ', $result['unresolved_preferences']));
         }
 
         if ($dryRun) {
-            $this->info('Dry-run abgeschlossen. Keine Änderungen gespeichert.');
+            $this->info('Dry run finished. Nothing was changed.');
             return Command::SUCCESS;
         }
 
-        $this->info("Tier {$slug} für User #{$user->id} gesetzt" . ($expiresAt ? ' (expires '.$expiresAt->toDateString().')' : ' (ohne Ablauf)') . '.');
+        $this->info("Tier {$slug} set for user #{$user->id}" . ($expiresAt ? ' (expires '.$expiresAt->toDateString().')' : ' (no expiry)') . '.');
         if ((int) Arr::get($result, 'removed', 0) > 0) {
-            $this->info('Deaktivierte Hubs: '.(int) Arr::get($result, 'removed', 0));
+            $this->info('Deactivated hubs: '.(int) Arr::get($result, 'removed', 0));
         }
         return Command::SUCCESS;
     }
@@ -177,7 +183,7 @@ class TierSetCommand extends BaseModCommand
                 continue;
             }
 
-            $this->warn("Deactivate-Auswahl '{$token}' konnte nicht aufgelöst werden.");
+            $this->warn("Hub '{$token}' was not found.");
         }
 
         return collect($resolved)

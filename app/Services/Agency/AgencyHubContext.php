@@ -43,6 +43,28 @@ class AgencyHubContext
             || in_array($slug, ['agency', 'enterprise'], true);
     }
 
+    /**
+     * Whether visitors of the page see the branding of an agency, or none, instead of the one of Wayvio.
+     */
+    public function isWhiteLabelPage(User $pageUser): bool
+    {
+        if (!$this->agencyTableReady()) {
+            return false;
+        }
+
+        $agencyId = AgencyHub::query()
+            ->where('managed_user_id', $pageUser->id)
+            ->where('status', 'active')
+            ->value('agency_user_id');
+        $agency = $agencyId ? User::query()->find($agencyId) : $pageUser;
+        if (!$agency || !$this->isAgencyAccount($agency)) {
+            return false;
+        }
+
+        return trim((string) UserData::getData($agency->id, 'agency_branding_asset')) !== ''
+            || filter_var(UserData::getData($pageUser->id, 'hide_credit'), FILTER_VALIDATE_BOOLEAN);
+    }
+
     public function editingUserId(User $user, ?Request $request = null): int
     {
         if (!$this->isAgencyAccount($user)) {
@@ -213,7 +235,6 @@ class AgencyHubContext
                 UserData::saveData($managedUser->id, 'theme_template_id', 'wayvio');
                 UserData::saveData($managedUser->id, 'theme_variant_id', 'default');
                 UserData::saveData($managedUser->id, 'background_mode', 'template');
-                UserData::saveData($managedUser->id, 'profile_header_layout', 'business');
                 applyWayvioDefaultDesignSettings((int) $managedUser->id);
             } catch (QueryException $e) {
                 if ($this->isUniqueConstraintViolation($e)) {

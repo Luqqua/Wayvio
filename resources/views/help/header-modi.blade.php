@@ -7,12 +7,10 @@
   <span class="here">Header-Modi</span>
 @endsection
 
-
-
 @section('art_title')Kopfbereich-Layout — Logo, Titel oder Beschreibung im Fokus.@endsection
 
 @section('art_lede')
-  {{ config('app.name') }} bietet drei Layout-Optionen für den Kopfbereich, die bestimmen, was visuell im Vordergrund steht und wo die Social-Icons erscheinen. Du findest die Einstellung unter <strong>Studio → Kopfbereich</strong> im Abschnitt <em>Anordnung von Logo, Titel &amp; Beschreibung</em>.
+  {{ config('app.name') }} bietet drei Layout-Optionen für den Kopfbereich, die bestimmen, was visuell im Vordergrund steht und wo die Social-Icons erscheinen. Du findest die Einstellung unter <strong>Kopfbereich</strong> im Abschnitt <em>Anordnung von Logo, Titel &amp; Beschreibung</em>.
 @endsection
 
 @section('content')
@@ -46,6 +44,7 @@
   <p>Dies ist die <strong>empfohlene Ausgangswahl</strong> für die meisten Nutzer ohne eine bekannte Marke.</p>
 
   <h2 id="vergleich">Schnellvergleich</h2>
+  <div class="table-scroll" role="region" aria-labelledby="vergleich" tabindex="0">
   <table>
     <thead>
       <tr><th>Layout</th><th>Fokus</th><th>Social-Icons</th></tr>
@@ -56,26 +55,12 @@
       <tr><td>Business Header</td><td>Titel + Beschreibung</td><td>Footer</td></tr>
     </tbody>
   </table>
+  </div>
 
 @endsection
 
 @section('related')
-  <a href="{{ route('help.seitenaufbau') }}" class="rel">
-    <span class="mini">Erste Schritte</span>
-    <h4>Vorgeschlagener Seitenaufbau</h4>
-    <p>5 Min · Leitfaden</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
-  <a href="{{ route('help.block-editor') }}" class="rel">
-    <span class="mini">Block-Stapel</span>
-    <h4>Alle Block-Typen im Überblick</h4>
-    <p>6 Min · Referenz</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
-  <a href="{{ route('help.quickstart.user') }}" class="rel">
-    <span class="mini">Erste Schritte</span>
-    <h4>Schnellstart für Nutzer</h4>
-    <p>6 Min · Schritt-für-Schritt</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
+  <li><a href="{{ route('help.seitenaufbau') }}"><b>Vorgeschlagener Seitenaufbau</b><span>Erste Schritte · 5 Min · Leitfaden</span></a></li>
+  <li><a href="{{ route('help.block-editor') }}"><b>Alle Block-Typen im Überblick</b><span>Block-Stapel · 6 Min · Referenz</span></a></li>
+  <li><a href="{{ route('help.quickstart.user') }}"><b>Schnellstart für Nutzer</b><span>Erste Schritte · 5 Min · Schritt-für-Schritt</span></a></li>
 @endsection

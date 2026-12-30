@@ -1,23 +1,11 @@
-<?php use App\Models\Button; $button = Button::find($button_id); if(isset($button->name)){$buttonName = $button->name;}else{$buttonName = 0;} ?>
+<input type="hidden" name="button" value="phone">
 
-<select style="display:none" name="button" class="form-control"><option class="button button-default email" value="phone">{{__('messages.Phone')}}</option></select>
+<x-field :label="__('messages.Custom Title')" for="title" :hint="__('messages.Leave blank for default title')">
+    <input type="text" id="title" name="title" value="{{ old('title', $title) }}" class="form-control" aria-describedby="title-hint">
+</x-field>
 
-<label for='title' class='form-label'>{{__('messages.Custom Title')}}</label>
-<input type='text' name='title' value='{{$title}}' class='form-control' />
-<span class='small text-muted'>{{__('messages.Leave blank for default title')}}</span><br>
+<x-field :label="__('messages.Telephone number')" for="link" :hint="__('messages.Enter your telephone number')">
+    <input type="tel" id="link" name="link" value="{{ str_replace('tel:', '', old('link', $link)) }}" class="form-control" inputmode="tel" aria-describedby="link-hint" data-wv-prefix="tel:" required>
+</x-field>
 
-<label for='link' class='form-label'>{{__('messages.Telephone number')}}</label>
-<input type='tel' name='link' value='{{str_replace("tel:", "", $link)}}' class='form-control' required autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false' inputmode='tel' data-lpignore='true' data-1p-ignore='true' />
-<span class='small text-muted'>{{__('messages.Enter your telephone number')}}</span>
-
-<script>
-$(document).ready(function() {
-    $('form').on('submit', function(e) {
-        var linkInput = $(this).find('input[name="link"]');
-        var linkValue = linkInput.val();
-        if (!linkValue.toLowerCase().startsWith('tel:')) {
-            linkInput.val('tel:' + linkValue);
-        }
-    });
-});
-</script>
+<x-block-button-style :checked="old('use_button_style', $use_button_style ?? false) == '1'" />

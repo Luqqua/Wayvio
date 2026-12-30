@@ -36,9 +36,9 @@ class BackupConfigureCommand extends BaseModCommand
         {--full-manifest-disk= : Storage disk}
         {--full-prefix= : Prefix path}
         {--alert-webhook-url= : Optional webhook URL (empty to clear)}
-        {--json : Ausgabe als JSON}';
+        {--json : Print as JSON}';
 
-    protected $description = 'Setzt Backup-Automation und Zielkonfiguration in der ENV-Datei.';
+    protected $description = 'Set backup automation and targets in the ENV file.';
 
     public function handle(): int
     {
@@ -59,12 +59,18 @@ class BackupConfigureCommand extends BaseModCommand
             $changedKeys[] = $key;
         }
 
+        $wasCached = app()->configurationIsCached();
         $configCleared = false;
+        $configCached = false;
         try {
             Artisan::call('config:clear');
             $configCleared = true;
-        } catch (\Throwable) {
-            $configCleared = false;
+
+            if ($wasCached) {
+                $configCached = Artisan::call('config:cache') === Command::SUCCESS;
+            }
+        } catch (\Throwable $e) {
+            report($e);
         }
 
         $payload = [
@@ -72,6 +78,7 @@ class BackupConfigureCommand extends BaseModCommand
             'changed_keys' => $changedKeys,
             'changed_count' => count($changedKeys),
             'config_cleared' => $configCleared,
+            'config_cached' => $configCached,
         ];
 
         if ((bool) $this->option('json')) {
@@ -80,13 +87,14 @@ class BackupConfigureCommand extends BaseModCommand
         }
 
         if (empty($changedKeys)) {
-            $this->info('Keine Änderungen angefordert.');
+            $this->info('No changes requested.');
         } else {
-            $this->info('Backup-Konfiguration aktualisiert.');
-            $this->line('Geänderte Keys: ' . implode(', ', $changedKeys));
+            $this->info('Backup configuration updated.');
+            $this->line('Changed keys: ' . implode(', ', $changedKeys));
         }
 
         $this->line('Config cache cleared: ' . $this->boolLabel($configCleared));
+        $this->line('Config cache built again: ' . $this->boolLabel($configCached));
         return Command::SUCCESS;
     }
 
@@ -101,7 +109,7 @@ class BackupConfigureCommand extends BaseModCommand
         if ($targetProfile !== null) {
             $normalizedProfile = strtolower($targetProfile);
             if (!in_array($normalizedProfile, ['local', 's3'], true)) {
-                throw new InvalidArgumentException('target-profile muss local oder s3 sein.');
+                throw new InvalidArgumentException('target-profile must be local or s3.');
             }
 
             $changes['BACKUP_TARGET_PROFILE'] = $normalizedProfile;
@@ -149,7 +157,7 @@ class BackupConfigureCommand extends BaseModCommand
             if ($url !== null) {
                 $value = trim((string) $url);
                 if ($value !== '' && !filter_var($value, FILTER_VALIDATE_URL)) {
-                    throw new InvalidArgumentException('alert-webhook-url ist keine gültige URL.');
+                    throw new InvalidArgumentException('alert-webhook-url is not a valid URL.');
                 }
 
                 $changes['MEDIA_ALERT_WEBHOOK_URL'] = $value;
@@ -184,7 +192,7 @@ class BackupConfigureCommand extends BaseModCommand
             return;
         }
 
-        throw new InvalidArgumentException("Option --{$option} muss true/false sein.");
+        throw new InvalidArgumentException("Option --{$option} must be true or false.");
     }
 
     /**
@@ -198,7 +206,7 @@ class BackupConfigureCommand extends BaseModCommand
         }
 
         if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $raw) !== 1) {
-            throw new InvalidArgumentException("Option --{$option} muss im Format HH:MM sein.");
+            throw new InvalidArgumentException("Option --{$option} must have the format HH:MM.");
         }
 
         $changes[$envKey] = $raw;
@@ -215,7 +223,7 @@ class BackupConfigureCommand extends BaseModCommand
         }
 
         if (preg_match('/^[A-Za-z0-9._-]{1,64}$/', $raw) !== 1) {
-            throw new InvalidArgumentException("Option --{$option} enthält ein ungültiges Disk-Format.");
+            throw new InvalidArgumentException("Option --{$option} is not a valid disk name.");
         }
 
         $changes[$envKey] = $raw;
@@ -233,11 +241,11 @@ class BackupConfigureCommand extends BaseModCommand
 
         $normalized = trim($raw, '/');
         if ($normalized === '') {
-            throw new InvalidArgumentException("Option --{$option} darf nicht leer sein.");
+            throw new InvalidArgumentException("Option --{$option} must not be empty.");
         }
 
         if (preg_match('/^[A-Za-z0-9._\-\/]{1,255}$/', $normalized) !== 1) {
-            throw new InvalidArgumentException("Option --{$option} enthält ungültige Zeichen.");
+            throw new InvalidArgumentException("Option --{$option} contains invalid characters.");
         }
 
         $changes[$envKey] = $normalized;
@@ -259,12 +267,12 @@ class BackupConfigureCommand extends BaseModCommand
         }
 
         if (preg_match('/^\d+$/', $raw) !== 1) {
-            throw new InvalidArgumentException("Option --{$option} muss eine positive Ganzzahl sein.");
+            throw new InvalidArgumentException("Option --{$option} must be a positive whole number.");
         }
 
         $value = (int) $raw;
         if ($value < $min || $value > $max) {
-            throw new InvalidArgumentException("Option --{$option} muss zwischen {$min} und {$max} liegen.");
+            throw new InvalidArgumentException("Option --{$option} must be between {$min} and {$max}.");
         }
 
         $changes[$envKey] = (string) $value;
@@ -281,7 +289,7 @@ class BackupConfigureCommand extends BaseModCommand
         }
 
         if (mb_strlen($raw) > $maxLength) {
-            throw new InvalidArgumentException("Option --{$option} überschreitet die maximale Länge.");
+            throw new InvalidArgumentException("Option --{$option} exceeds the maximum length.");
         }
 
         $changes[$envKey] = $raw;
@@ -301,7 +309,7 @@ class BackupConfigureCommand extends BaseModCommand
         $normalized = strtolower($raw);
         if (!in_array($normalized, $allowed, true)) {
             throw new InvalidArgumentException(
-                "Option --{$option} muss einer der folgenden Werte sein: " . implode(', ', $allowed) . '.'
+                "Option --{$option} must be one of: " . implode(', ', $allowed) . '.'
             );
         }
 

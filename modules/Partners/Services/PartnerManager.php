@@ -21,41 +21,7 @@ use Modules\Partners\Models\PartnerPayoutBatch;
 class PartnerManager
 {
     private const REFERRAL_COOKIE = 'partner_referral_code';
-    private const DASHBOARD_ALLOWED_STATUSES = ['active', 'restricted', 'pending'];
     private const MIN_PAYOUT_PAYMENT_COUNT = 2;
-
-    public function activeAccountFor(?User $user): ?PartnerAccount
-    {
-        if (!$this->schemaReady()) {
-            return null;
-        }
-
-        if (!$user) {
-            return null;
-        }
-
-        return PartnerAccount::query()
-            ->where('user_id', $user->id)
-            ->where('status', 'active')
-            ->first();
-    }
-
-    public function isActivePartner(?User $user): bool
-    {
-        return $this->activeAccountFor($user) !== null;
-    }
-
-    public function dashboardAccountFor(?User $user): ?PartnerAccount
-    {
-        if (!$this->schemaReady() || !$user) {
-            return null;
-        }
-
-        return PartnerAccount::query()
-            ->where('user_id', $user->id)
-            ->whereIn('status', self::DASHBOARD_ALLOWED_STATUSES)
-            ->first();
-    }
 
     public function activatePartner(int $userId, int $rateBps = 3000, ?string $connectAccountId = null): PartnerAccount
     {
@@ -206,7 +172,7 @@ class PartnerManager
 
         if (!$this->findValidInviteCode($normalized)) {
             throw ValidationException::withMessages([
-                'partner_code' => 'Invalid or expired partner code.',
+                'partner_code' => __('Invalid or expired partner code.'),
             ]);
         }
     }
@@ -333,20 +299,6 @@ class PartnerManager
         );
 
         return $attribution;
-    }
-
-    public function inviteCodesForPartner(int $partnerUserId)
-    {
-        if (!$this->schemaReady()) {
-            return collect();
-        }
-
-        return PartnerInviteCode::query()
-            ->where('partner_user_id', $partnerUserId)
-            ->where('status', 'active')
-            ->orderBy('id')
-            ->limit(1)
-            ->get();
     }
 
     public function approveMaturedCommissions(): int
@@ -760,20 +712,6 @@ class PartnerManager
 
             return $batch->fresh();
         });
-    }
-
-    public function validateDashboardPartnerAccess(User $user): PartnerAccount
-    {
-        if (!$this->schemaReady()) {
-            abort(503, 'Partner schema is not ready.');
-        }
-
-        $account = $this->dashboardAccountFor($user);
-        if (!$account) {
-            abort(403, 'Partner access is not enabled for this account.');
-        }
-
-        return $account;
     }
 
     private function findValidInviteCode(string $code): ?PartnerInviteCode

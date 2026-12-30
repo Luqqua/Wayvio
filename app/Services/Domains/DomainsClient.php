@@ -242,7 +242,7 @@ class DomainsClient
             $decoded = $response->json();
             return is_array($decoded) ? $decoded : null;
         } catch (Throwable $e) {
-            Log::debug('Domains internal API unavailable', [
+            Log::warning('Domains internal API unavailable', [
                 'path' => $path,
                 'message' => $e->getMessage(),
             ]);

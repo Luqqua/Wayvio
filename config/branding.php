@@ -52,20 +52,10 @@ return [
     | Dashboard / Admin
     |--------------------------------------------------------------------------
     |
-    | Sidebar-Look & Dashboard-Hero global fest verdrahten. UI-Schalter werden entfernt.
+    | Das Aussehen steht in assets/dashboard-themes/ui.css.
     |
     */
     'dashboard' => [
         'clear_client_prefs' => true, // löscht lokale Browser-Einstellungen beim Laden
-        // Top-Hero/Overlay-Bild im Dashboard-Header
-        'header_image' => env('BRANDING_DASHBOARD_HEADER_IMAGE', null), // relativer Pfad ab Projekt-Root oder absolute URL
-        'sidebar' => [
-            // sidebar-white | sidebar-dark | sidebar-color | sidebar-transparent
-            'color_class' => 'sidebar-white',
-            // Weitere Typ-Klassen: sidebar-mini, sidebar-hover, sidebar-boxed
-            'type_classes' => ['sidebar-base'],
-            // navs-rounded | navs-rounded-all | navs-pill | navs-pill-all
-            'item_class' => 'navs-rounded-all',
-        ],
     ],
 ];

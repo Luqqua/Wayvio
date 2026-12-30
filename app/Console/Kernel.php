@@ -66,6 +66,7 @@ class Kernel extends ConsoleKernel
         $this->writeBackupSchedulerHeartbeat();
 
         $schedule->command('billing:send-notifications')->everyMinute()->withoutOverlapping();
+        $schedule->command('domains:recheck-pending')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('check_payment_status')->daily()->withoutOverlapping()
             ->onFailure(function (): void {
                 $this->notifyJobFailure('check_payment_status', 'Scheduled check_payment_status failed.');
@@ -149,14 +150,17 @@ class Kernel extends ConsoleKernel
                 });
             $this->applyBackupInterval($dbEvent, $dbInterval, $dbTime);
 
-            $cleanupTime = $this->timeWithAddedMinutes($dbTime, 20, '02:50');
-            $cleanupEvent = $schedule
-                ->command('backup:clean', ['--disable-notifications' => true])
-                ->withoutOverlapping()
-                ->onFailure(function () {
-                    $this->notifyBackupFailure('Scheduled backup:clean failed.');
-                });
-            $this->applyBackupInterval($cleanupEvent, $dbInterval, $cleanupTime);
+            // The worker refuses to delete, backup:clean would retry the same file forever.
+            if (config("filesystems.disks.{$dbDisk}.driver") !== 'worker-r2') {
+                $cleanupTime = $this->timeWithAddedMinutes($dbTime, 20, '02:50');
+                $cleanupEvent = $schedule
+                    ->command('backup:clean', ['--disable-notifications' => true])
+                    ->withoutOverlapping()
+                    ->onFailure(function () {
+                        $this->notifyBackupFailure('Scheduled backup:clean failed.');
+                    });
+                $this->applyBackupInterval($cleanupEvent, $dbInterval, $cleanupTime);
+            }
         }
 
         if ((bool) config('media.automated_backup_enabled', false)) {

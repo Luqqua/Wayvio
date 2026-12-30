@@ -74,7 +74,7 @@ class CheckPaymentStatusCommand extends Command
                 'payment_candidates' => $paymentCandidates,
                 'started_at' => $startedAt->toIso8601String(),
                 'finished_at' => $finishedAt->toIso8601String(),
-                'duration_seconds' => $finishedAt->diffInSeconds($startedAt),
+                'duration_seconds' => $finishedAt->diffInSeconds($startedAt, absolute: true),
             ]);
 
             $runLogger->record(

@@ -7,7 +7,7 @@
  * @param mixed $linkType The link type information.
  * @return array The prepared link data.
  */
-function handleLinkType($request, $linkType) {
+function handleLinkType_imprint($request, $linkType) {
     $rules = [
         'imprint_name' => [
             'required',

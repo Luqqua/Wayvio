@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 class UserLinksCommand extends BaseModCommand
 {
     protected $signature = 'user:links {id}';
-    protected $description = 'Alle Links eines Users anzeigen.';
+    protected $description = 'List all links of a user.';
 
 
     public function handle(): int
@@ -20,13 +20,13 @@ class UserLinksCommand extends BaseModCommand
 
         $user = User::find($this->argument('id'));
         if (!$user) {
-            $this->error('User nicht gefunden.');
+            $this->error('User not found.');
             return Command::FAILURE;
         }
 
         $links = Link::withDisabled()->where('user_id', $user->id)->orderBy('up_link')->orderBy('order')->get(['id','title','link','is_disabled']);
         if ($links->isEmpty()) {
-            $this->info('Keine Links gefunden.');
+            $this->info('No links found.');
             return Command::SUCCESS;
         }
 

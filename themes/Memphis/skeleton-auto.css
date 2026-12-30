@@ -1,15 +1,15 @@
 /* Memphis theme — Memphis */
-:root { --background-color: #F0EBE0; --template-accent: #14130F; }
+:root { --background-color: #F0EBE0; --template-accent: #14130F; --textColor: #14130F; --accentColor: #14130F; }
 
 html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
-  overflow-x: hidden; overflow-x: clip; background-color: #DED8CC; overscroll-behavior-x: none;
+  overflow-x: hidden; overflow-x: clip; background-color: #f6e8d9; overscroll-behavior-x: none;
 }
 
 html::before {
   content: ""; position: fixed; top: -220px; right: 0; bottom: -220px; left: 0;
-  pointer-events: none; z-index: -3; background: #DED8CC;
+  pointer-events: none; z-index: -3; background: #f6e8d9;
   -webkit-transform: translateZ(0); transform: translateZ(0); will-change: transform;
 }
 
@@ -51,15 +51,7 @@ html::after {
   transform: rotate(18deg);
 }
 #object4 {
-  position: absolute; display: block;
-  width: 60%; height: 10%;
-  right: -5%; bottom: 18%;
-  background: oklch(0.20 0.02 60);
-  clip-path: polygon(
-    0 30%, 8% 70%, 16% 30%, 24% 70%, 32% 30%, 40% 70%,
-    48% 30%, 56% 70%, 64% 30%, 72% 70%, 80% 30%, 88% 70%, 100% 30%,
-    100% 100%, 0 100%);
-  transform: rotate(-4deg);
+  display: none;
 }
 #object5, #object6, #object7, #object8, #object9, #object10, #object11, #object12 { display: none; }
 
@@ -69,9 +61,30 @@ a, a:hover, a:focus, a:active { color: #14130F; text-decoration: none; }
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
   body::before {
-    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    content: ""; position: fixed; top: -120px; right: 0; bottom: -120px; left: 0;
     pointer-events: none; z-index: -1;
     background: radial-gradient(circle at 50% 50%, oklch(0.96 0.02 75) 0%, oklch(0.92 0.03 70) 100%);
+  }
+}
+
+@media (max-width: 700px) {
+  #object1 {
+    width: 52vmin;
+    height: 64vmin;
+    left: -8vmin;
+    bottom: 14dvh;
+  }
+
+  #object2 {
+    width: 34vmin;
+    right: 8vmin;
+    top: 14dvh;
+  }
+
+  #object3 {
+    width: 26vmin;
+    left: 44vmin;
+    top: 24dvh;
   }
 }
 

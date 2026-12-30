@@ -37,11 +37,13 @@ class AnalyticsDashboardController extends Controller
         $features = $this->tierResolver->featuresFor($tierLevel);
 
         $aggregates = [];
+        $isUnavailable = false;
         if (in_array('views', $features, true)) {
             $aggregates = $this->client->fetchAggregates($siteId, $range, [
                 'tier_level' => $tierLevel,
                 'actor_user_id' => (int) $owner->id,
             ]);
+            $isUnavailable = $aggregates === [];
             $aggregates = $this->hydrateTopLinkTitles($aggregates, $siteId);
         }
 
@@ -52,6 +54,7 @@ class AnalyticsDashboardController extends Controller
             'range' => $range,
             'rangeOptions' => $rangeOptions,
             'aggregates' => $aggregates,
+            'isUnavailable' => $isUnavailable,
             'analyticsSiteSlug' => $siteUser?->littlelink_name,
         ]);
     }

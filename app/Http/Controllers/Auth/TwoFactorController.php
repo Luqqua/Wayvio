@@ -11,6 +11,10 @@ class TwoFactorController extends Controller
 {
     public function enable(Request $request, TwoFactorService $service)
     {
+        $request->validate([
+            'current_password' => ['required', 'current_password'],
+        ]);
+
         $user = $request->user();
 
         $secret = $service->generateSecret();
@@ -23,7 +27,7 @@ class TwoFactorController extends Controller
             'two_factor_confirmed_at' => null,
         ])->save();
 
-        return back()->with([
+        return back()->withFragment('account-two-factor')->with([
             'status' => __('messages.Two-factor setup created'),
             'two_factor_setup' => true,
             'two_factor_secret' => $secret,
@@ -46,7 +50,7 @@ class TwoFactorController extends Controller
         $secret = $user->decryptedTwoFactorSecret();
 
         if (!$secret || !$service->verify($secret, trim($request->input('code')))) {
-            return back()->withErrors(['code' => __('messages.Invalid two-factor code')]);
+            return back()->withFragment('account-two-factor')->withErrors(['code' => __('messages.Invalid two-factor code')]);
         }
 
         $user->forceFill([
@@ -97,7 +101,7 @@ class TwoFactorController extends Controller
             'two_factor_recovery_codes' => Crypt::encryptString(json_encode($codes)),
         ])->save();
 
-        return back()->with([
+        return back()->withFragment('account-two-factor')->with([
             'success' => __('messages.New recovery codes generated'),
             'two_factor_recovery_codes' => $codes,
         ]);

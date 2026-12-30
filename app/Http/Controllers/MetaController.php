@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Agency\AgencyHubContext;
+use App\Services\Domains\DomainUrlResolver;
 use App\Services\Meta\CustomMetaPolicyService;
 use App\Services\Meta\MetaDefaultsService;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +23,7 @@ class MetaController extends Controller
         private readonly AgencyHubContext $agencyContext,
         private readonly CustomMetaPolicyService $customMetaPolicy,
         private readonly MetaDefaultsService $metaDefaults,
+        private readonly DomainUrlResolver $domainUrlResolver,
         private readonly TierResolver $tierResolver,
     )
     {
@@ -38,13 +40,15 @@ class MetaController extends Controller
         $requiredTierLabel = $this->requiredTierLabelForCustomMeta();
 
         $defaults = $this->defaultMeta($user);
+        $defaultCanonicalUrl = $this->defaultCanonicalUrl($user);
         $storedOverrides = is_array($user->meta_overrides) ? $user->meta_overrides : [];
-        $formValues = $this->formValuesForView($user, $canCustomize, $defaults, $storedOverrides);
+        $formValues = $this->formValuesForView($canCustomize, $defaults, $storedOverrides, $defaultCanonicalUrl);
 
         return view('studio.meta', [
             'user' => $user,
             'formValues' => $formValues,
             'defaults' => $defaults,
+            'defaultCanonicalUrl' => $defaultCanonicalUrl,
             'canCustomize' => $canCustomize,
             'requiredTierLabel' => $requiredTierLabel,
             'hasStoredOverrides' => !empty($storedOverrides),
@@ -60,7 +64,7 @@ class MetaController extends Controller
 
             return redirect()
                 ->route('subscription.dashboard')
-                ->withErrors("Verfügbar ab {$requiredTierLabel}.");
+                ->withErrors(__('Available from :tier.', ['tier' => $requiredTierLabel]));
         }
 
         $targetUserId = $this->agencyContext->editingUserId($owner, $request);
@@ -84,6 +88,7 @@ class MetaController extends Controller
         }
 
         $payload = $validator->validated();
+        $defaultCanonicalUrl = $this->defaultCanonicalUrl($user);
 
         $cleanText = function (?string $value): ?string {
             if ($value === null) {
@@ -100,7 +105,7 @@ class MetaController extends Controller
             'og_title' => $cleanText($payload['og_title'] ?? null),
             'og_description' => $cleanText($payload['og_description'] ?? null),
             'robots' => $payload['robots'] ?? null,
-            'canonical_url' => $payload['canonical_url'] ?? null,
+            'canonical_url' => ($payload['canonical_url'] ?? null) === $defaultCanonicalUrl ? null : ($payload['canonical_url'] ?? null),
             'twitter_card' => $payload['twitter_card'] ?? null,
             'og_locale' => $cleanText($payload['og_locale'] ?? null),
         ];
@@ -112,7 +117,7 @@ class MetaController extends Controller
         $user->meta_overrides = empty($overrides) ? null : $overrides;
         $user->save();
 
-        return redirect()->route('meta.settings')->with('success', 'Meta tags updated.');
+        return redirect()->route('meta.settings')->with('success', __('Meta tags updated.'));
     }
 
     public function saveFavicon(Request $request): RedirectResponse
@@ -124,7 +129,7 @@ class MetaController extends Controller
 
             return redirect()
                 ->route('subscription.dashboard')
-                ->withErrors("Verfügbar ab {$requiredTierLabel}.");
+                ->withErrors(__('Available from :tier.', ['tier' => $requiredTierLabel]));
         }
 
         $targetUserId = $this->agencyContext->editingUserId($owner, $request);
@@ -168,10 +173,10 @@ class MetaController extends Controller
 
             return redirect()
                 ->back()
-                ->withErrors(['favicon' => 'Favicon could not be saved. Please try again.']);
+                ->withErrors(['favicon' => __('Favicon could not be saved. Please try again.')]);
         }
 
-        return redirect()->route('meta.settings')->with('success', 'Favicon updated.');
+        return redirect()->route('meta.settings')->with('success', __('Favicon updated.'));
     }
 
     public function deleteFavicon(Request $request): RedirectResponse
@@ -188,7 +193,7 @@ class MetaController extends Controller
         $mediaStorage = app(\App\Services\Uploads\MediaStorageService::class);
         $mediaStorage->deleteFaviconForUser($targetUserId);
 
-        return redirect()->route('meta.settings')->with('success', 'Favicon removed.');
+        return redirect()->route('meta.settings')->with('success', __('Favicon removed.'));
     }
 
     private function canCustomize(User $owner): bool
@@ -229,7 +234,7 @@ class MetaController extends Controller
      * @param  array<string, mixed>  $storedOverrides
      * @return array<string, string>
      */
-    private function formValuesForView(User $user, bool $canCustomize, array $defaults, array $storedOverrides): array
+    private function formValuesForView(bool $canCustomize, array $defaults, array $storedOverrides, string $defaultCanonicalUrl): array
     {
         if (!$canCustomize) {
             return [
@@ -239,7 +244,7 @@ class MetaController extends Controller
                 'og_title' => (string) ($defaults['title'] ?? ''),
                 'og_description' => (string) ($defaults['description'] ?? ''),
                 'robots' => (string) ($defaults['robots'] ?? 'index,follow'),
-                'canonical_url' => $this->defaultCanonicalUrl($user),
+                'canonical_url' => $defaultCanonicalUrl,
                 'twitter_card' => (string) ($defaults['twitter_card'] ?? 'summary_large_image'),
                 'og_locale' => (string) ($defaults['og_locale'] ?? app()->getLocale()),
             ];
@@ -262,6 +267,9 @@ class MetaController extends Controller
             $value = $storedOverrides[$key] ?? '';
             $values[$key] = is_scalar($value) ? trim((string) $value) : '';
         }
+        if ($values['canonical_url'] === '') {
+            $values['canonical_url'] = $defaultCanonicalUrl;
+        }
 
         return $values;
     }
@@ -283,16 +291,13 @@ class MetaController extends Controller
 
     private function defaultCanonicalUrl(User $user): string
     {
-        $canonicalBase = trim((string) config('meta.defaults.canonical_base', ''));
-        if ($canonicalBase === '') {
-            return '';
-        }
-
-        $littlelinkName = ltrim(trim((string) $user->littlelink_name), '@');
+        $littlelinkName = trim((string) $user->littlelink_name);
         if ($littlelinkName === '') {
             return '';
         }
 
-        return rtrim($canonicalBase, '/') . '/@' . $littlelinkName;
+        $owner = $this->domainUrlResolver->ownerForPageUser($user);
+
+        return $this->domainUrlResolver->profileUrlForEditor($owner, $user);
     }
 }

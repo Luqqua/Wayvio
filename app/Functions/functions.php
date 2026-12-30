@@ -179,18 +179,6 @@ function analyzeImageBrightness($file) {
           return null;
       }
   }
-  
-  function infoIcon($tip) {
-    echo '
-      <div class="d-flex justify-content-center align-items-center">
-        <a data-bs-toggle="tooltip" data-bs-placement="bottom" title="' . $tip . '">
-          <svg class="icon-32" width="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path fill-rule="evenodd" clip-rule="evenodd" d="M7.67 1.99927H16.34C19.73 1.99927 22 4.37927 22 7.91927V16.0903C22 19.6203 19.73 21.9993 16.34 21.9993H7.67C4.28 21.9993 2 19.6203 2 16.0903V7.91927C2 4.37927 4.28 1.99927 7.67 1.99927ZM11.99 9.06027C11.52 9.06027 11.13 8.66927 11.13 8.19027C11.13 7.70027 11.52 7.31027 12.01 7.31027C12.49 7.31027 12.88 7.70027 12.88 8.19027C12.88 8.66927 12.49 9.06027 11.99 9.06027ZM12.87 15.7803C12.87 16.2603 12.48 16.6503 11.99 16.6503C11.51 16.6503 11.12 16.2603 11.12 15.7803V11.3603C11.12 10.8793 11.51 10.4803 11.99 10.4803C12.48 10.4803 12.87 10.8793 12.87 11.3603V15.7803Z" fill="currentColor"></path>
-          </svg>
-        </a>
-      </div>
-    ';
-  }
 
 if (!function_exists('hexToHsl')) {
     function hexToHsl(string $hex): array {
@@ -310,6 +298,57 @@ if (!function_exists('normalizeHexColor')) {
         }
 
         return '#' . $hex;
+    }
+}
+
+if (!function_exists('recolorIconSvg')) {
+    /**
+     * An icon in the label colour of its button, ready to be inlined.
+     * Icons with several colours return null and stay an image.
+     */
+    function recolorIconSvg(string $absolutePath): ?string
+    {
+        static $cache = [];
+
+        if (array_key_exists($absolutePath, $cache)) {
+            return $cache[$absolutePath];
+        }
+
+        $svg = file_exists($absolutePath) ? file_get_contents($absolutePath) : false;
+        if (!is_string($svg) || preg_match('/<image|gradient|<svg.*<svg/is', $svg) === 1) {
+            return $cache[$absolutePath] = null;
+        }
+
+        $svg = preg_replace('/<\?xml.*?\?>|<!--.*?-->|<title>.*?<\/title>|<title\/>|<script[^>]*\/>/s', '', $svg);
+        $color = '#[0-9a-f]{3,8}\b|\bwhite\b|\bblack\b|rgba?\([^)]*\)';
+        preg_match_all('/(?:fill|stroke)\s*[=:]\s*["\']?(' . $color . ')/i', $svg, $matches);
+        $colors = array_unique(array_map(
+            static fn (string $match): string => in_array(strtolower($match), ['#fff', '#ffffff', '#fefefe', 'white'], true) ? 'white' : strtolower($match),
+            $matches[1]
+        ));
+        if (count($colors) > 1) {
+            return $cache[$absolutePath] = null;
+        }
+
+        $svg = $colors === []
+            ? preg_replace('/<svg\b/', '<svg fill="currentColor"', $svg, 1)
+            : preg_replace('/((?:fill|stroke)\s*[=:]\s*["\']?)(?:' . $color . ')/i', '$1currentColor', $svg);
+
+        // Ids and class names of an inlined icon apply to the whole page
+        $scope = preg_replace('/[^a-z0-9]+/i', '-', pathinfo($absolutePath, PATHINFO_FILENAME));
+        $svg = preg_replace('/(\sid="|\bclass="|url\(#|href="#)(?=[\w-])/', '$1' . $scope . '-', $svg);
+        $svg = preg_replace_callback(
+            '/<style[^>]*>.*?<\/style>/s',
+            static fn (array $style): string => preg_replace('/\.([a-z][\w-]*)(?=\s*\{)/i', '.' . $scope . '-$1', $style[0]),
+            $svg
+        );
+
+        if (preg_match('/^[^>]*<svg[^>]*\bviewBox=/s', $svg) !== 1
+            && preg_match('/<svg[^>]*\bwidth="([\d.]+)(?:px)?"[^>]*\bheight="([\d.]+)(?:px)?"/', $svg, $size) === 1) {
+            $svg = preg_replace('/<svg\b/', "<svg viewBox=\"0 0 {$size[1]} {$size[2]}\"", $svg, 1);
+        }
+
+        return $cache[$absolutePath] = trim($svg);
     }
 }
 
@@ -526,6 +565,17 @@ if (!function_exists('resolveUserTextColorSettings')) {
 if (!function_exists('wayvioDefaultCustomButtonCss')) {
     function wayvioDefaultCustomButtonCss(): string
     {
+        return '--ls-gradient-enabled: 0; color: #000000; background-color: transparent; background-image: none; border-style: solid; border-width: 2px; border-color: #000000; border-radius: 8px; font-family: inherit;';
+    }
+}
+
+if (!function_exists('wayvioPreviousDefaultCustomButtonCss')) {
+    /**
+     * The factory style stored for accounts created before the outline default. It still has to
+     * count as untouched, otherwise those accounts would suddenly inline it on other templates.
+     */
+    function wayvioPreviousDefaultCustomButtonCss(): string
+    {
         return '--ls-gradient-enabled: 0; color: #000000; background-color: #079AA2; background-image: none; border-style: none; border-width: 0; border-color: #000000; border-radius: 8px; font-family: inherit;';
     }
 }
@@ -548,7 +598,83 @@ if (!function_exists('normalizeButtonCssForComparison')) {
 if (!function_exists('isWayvioDefaultCustomButtonCss')) {
     function isWayvioDefaultCustomButtonCss($css): bool
     {
-        return normalizeButtonCssForComparison($css) === normalizeButtonCssForComparison(wayvioDefaultCustomButtonCss());
+        $normalizedCss = normalizeButtonCssForComparison($css);
+
+        return $normalizedCss === normalizeButtonCssForComparison(wayvioDefaultCustomButtonCss())
+            || $normalizedCss === normalizeButtonCssForComparison(wayvioPreviousDefaultCustomButtonCss());
+    }
+}
+
+if (!function_exists('enforceCustomButtonTextColor')) {
+    /**
+     * Re-appends the colour from the button editor as an important declaration, so that no
+     * stylesheet outranks it. Only the colour is escalated; background, border and radius keep
+     * the precedence they already have. CSS that declares no colour of its own is returned
+     * untouched, so the template keeps deciding wherever the user never picked one.
+     */
+    function enforceCustomButtonTextColor($css): string
+    {
+        if (!is_string($css)) {
+            return '';
+        }
+
+        $css = trim($css);
+        if ($css === '') {
+            return '';
+        }
+
+        if (preg_match('/(?:^|;)\s*color\s*:[^;]*!important/i', $css) === 1) {
+            return $css;
+        }
+
+        if (preg_match('/(?:^|;)\s*color\s*:\s*(#[0-9a-fA-F]{3,6})\s*(?:;|$)/i', $css, $match) !== 1) {
+            return $css;
+        }
+
+        return rtrim($css, ';') . '; color: ' . $match[1] . ' !important;';
+    }
+}
+
+if (!function_exists('userOverridesButtonTextColor')) {
+    function userOverridesButtonTextColor($userId): bool
+    {
+        return (string) \App\Models\UserData::getData($userId, 'button_text_color_override') === '1';
+    }
+}
+
+if (!function_exists('applyAccentColorToCustomButtonCss')) {
+    /**
+     * Unless the user explicitly chose a deviating colour in the button editor, the button text
+     * and border follow the text/accent colour from the design page. The colour stored in the
+     * button editor CSS is kept as-is, so switching the override back on restores it.
+     */
+    function applyAccentColorToCustomButtonCss($css, $userId, ?string $themeName = null): string
+    {
+        if (!is_string($css) || trim($css) === '') {
+            return is_string($css) ? trim($css) : '';
+        }
+
+        $css = trim($css);
+        $themeName = is_string($themeName) && trim($themeName) !== '' ? trim($themeName) : null;
+        if ($themeName === null && (int) $userId > 0) {
+            $themeName = (string) (\App\Models\User::query()->where('id', (int) $userId)->value('theme') ?? 'default');
+        }
+        $themeName = $themeName ?: 'default';
+
+        if (userOverridesButtonTextColor($userId) || !templateCapability($themeName, 'text_accent', $themeName === 'default')) {
+            return $css;
+        }
+
+        $accentColor = resolveTemplateDesignSettings($userId, $themeName)['button_text_color'] ?? null;
+        if (!is_string($accentColor) || $accentColor === '') {
+            return $css;
+        }
+
+        return preg_replace(
+            '/(^|;)(\s*(?:border-)?color\s*:\s*)#[0-9a-fA-F]{3,6}(?=\s*(?:;|$))/i',
+            '${1}${2}' . $accentColor,
+            $css
+        ) ?? $css;
     }
 }
 
@@ -633,6 +759,26 @@ if (!function_exists('templateCatalog')) {
     }
 }
 
+if (!function_exists('versionedThemeUrl')) {
+    /**
+     * Theme files are served as immutable for one year, so the URL has to change whenever the file does.
+     */
+    function versionedThemeUrl(string $path): string
+    {
+        $path = ltrim(str_replace('\\', '/', $path), '/');
+        $file = base_path('themes/' . $path);
+
+        return url('/themes/' . $path) . (is_file($file) ? '?v=' . filemtime($file) : '');
+    }
+}
+
+if (!function_exists('hubAppearance')) {
+    function hubAppearance($userId, ?string $themeName): \App\Services\Hubs\HubAppearance
+    {
+        return app(\App\Services\Hubs\HubAppearanceService::class)->forHub((int) $userId, $themeName);
+    }
+}
+
 if (!function_exists('resolveTemplateCapabilities')) {
     function resolveTemplateCapabilities(?string $themeName): array
     {
@@ -679,11 +825,6 @@ function external_file_get_contents($url) {
     $data = curl_exec($ch);
     curl_close($ch);
     return $data;
-}
-
-function uri($path) {
-    $url = str_replace(['http://', 'https://'], '', url(''));
-    return "//" . $url . "/" . $path;
 }
 
 function footer($key)
@@ -752,13 +893,113 @@ function bt($text) {
 }
 
 if (!function_exists('reservedSlugs')) {
-  function reservedSlugs() {
+  /**
+   * First path segments and hostnames Wayvio uses itself. Entries must be lowercase;
+   * isReservedSlug() compares case-insensitively.
+   *
+   * @return list<string>
+   */
+  function reservedSlugs(): array {
     return [
       'dashboard','admin','account','api','studio','panel','login','register','password','stripe','going',
       'info','pages','theme','vcard','u','report','demo-page','block-asset','social-auth','export','import',
       'checkout','billing','pricing','blocked','forgot-password','reset-password','verify-email','email',
-      'two-factor-challenge','two-factor','logout'
+      'two-factor-challenge','two-factor','logout','blog',
+      'help','subscriptions','export-all','export-links','agency','forms','ref','p','themes','internal',
+      'livewire','env-editor','rappasoft','accept-legal','accept-terms','confirm-password','validate-handle',
+      'uplink','deletelink','clearicon','edit-icons','home',
+      'create-admin','db','mysql','mysql-test','options','editconfiginstaller','_ignition','_boost',
+      'assets','css','js','backups','storage','img','images','fonts',
+      'imprint','impressum','privacy','datenschutz','datenschutzerklaerung',
+      'robots.txt','sitemap.xml','favicon.ico','manifest.json','site.webmanifest','index.php','mix-manifest.json',
+      'www','captcha','customers','cname','app','deleted','mail','status','docs',
+      'hilfe','hilfecenter','helpcenter','help-center','support','kontakt','contact','agb','avv','wayvio'
     ];
+  }
+}
+
+if (!function_exists('isReservedSlug')) {
+  function isReservedSlug(mixed $slug): bool {
+    return is_string($slug) && in_array(strtolower(trim($slug)), reservedSlugs(), true);
+  }
+}
+
+if (!function_exists('publicSlugPattern')) {
+  /**
+   * Every character registration and hub creation already allow (letters, digits, ".", "_", "-").
+   * Quotes, brackets, slashes, whitespace and control characters are rejected.
+   */
+  function publicSlugPattern(): string {
+    return '/^[\p{L}0-9._-]+$/u';
+  }
+}
+
+if (!function_exists('pageNameMessages')) {
+  /**
+   * What is wrong with the name of a page, for the registration and the settings.
+   *
+   * @return array<string, string>
+   */
+  function pageNameMessages(bool $allowsDots): array {
+    return [
+      'littlelink_name.required' => __('messages.page_name.required'),
+      'littlelink_name.max' => __('messages.page_name.too_long'),
+      'littlelink_name.unique' => __('messages.page_name.taken'),
+      'littlelink_name.isunique' => __('messages.page_name.taken'),
+      'littlelink_name.regex' => __($allowsDots ? 'messages.page_name.characters_with_dot' : 'messages.page_name.characters'),
+      'littlelink_name.notreserved' => __('messages.page_name.reserved'),
+    ];
+  }
+}
+
+if (!function_exists('displayDate')) {
+  /**
+   * A date as text in the language of the page: 24.06.2027 or Jun 24, 2027.
+   * Everything is stored in UTC, customers see German time.
+   */
+  function displayDate(?\DateTimeInterface $date, ?string $locale = null): string
+  {
+    if ($date === null) {
+      return '';
+    }
+
+    return inDisplayTimezone($date)->format(($locale ?? app()->getLocale()) === 'de' ? 'd.m.Y' : 'M j, Y');
+  }
+}
+
+if (!function_exists('displayDateTime')) {
+  /**
+   * The same with the time: 24.06.2027 14:00 Uhr or Jun 24, 2027 14:00 CEST.
+   */
+  function displayDateTime(\DateTimeInterface $date, ?string $locale = null): string
+  {
+    $locale ??= app()->getLocale();
+
+    return displayDate($date, $locale) . inDisplayTimezone($date)->format($locale === 'de' ? ' H:i \U\h\r' : ' H:i T');
+  }
+}
+
+if (!function_exists('inDisplayTimezone')) {
+  function inDisplayTimezone(\DateTimeInterface $date): \Carbon\CarbonImmutable
+  {
+    return \Carbon\CarbonImmutable::instance($date)->setTimezone(config('forms.dashboard_timezone') ?: 'Europe/Berlin');
+  }
+}
+
+if (!function_exists('displayPrice')) {
+  /**
+   * An amount as text in the language of the page: 3,99 € or €3.99.
+   */
+  function displayPrice(int $cents, string $currency = 'EUR', ?string $locale = null): string
+  {
+    $currency = strtoupper($currency);
+    $sign = $currency === 'EUR' ? '€' : $currency;
+    $minus = $cents < 0 ? '-' : '';
+    $amount = abs($cents) / 100;
+
+    return ($locale ?? app()->getLocale()) === 'de'
+      ? $minus . number_format($amount, 2, ',', '.') . "\u{00A0}" . $sign
+      : $minus . $sign . ($sign === '€' ? '' : "\u{00A0}") . number_format($amount, 2);
   }
 }
 
@@ -775,6 +1016,34 @@ if (!function_exists('wayvioAppUrl')) {
     }
 
     return rtrim($base, '/') . '/' . ltrim($path, '/');
+  }
+}
+
+if (!function_exists('wayvioCanonicalUrl')) {
+  /**
+   * Public SEO URL on the production domain, independent of APP_URL,
+   * so sitemap, canonical and hreflang always point to the same host.
+   */
+  function wayvioCanonicalUrl(string $path = '/'): string
+  {
+    $path = '/' . ltrim($path, '/');
+
+    return 'https://wayvio.de' . ($path === '/' ? '' : $path);
+  }
+}
+
+if (!function_exists('wayvioHomeUrl')) {
+  /**
+   * Landing page URL that keeps the visitor's language. Public pages run without
+   * cookies, so the language has to travel in the link.
+   */
+  function wayvioHomeUrl(?string $locale = null): string
+  {
+    $language = str_starts_with(strtolower((string) ($locale ?? app()->getLocale())), 'en') ? 'en' : 'de';
+
+    return \Illuminate\Support\Facades\Route::has('home')
+      ? route('home', ['lang' => $language])
+      : url('/') . '?lang=' . $language;
   }
 }
 
@@ -829,6 +1098,58 @@ if (!function_exists('legalDocumentLinks')) {
   }
 }
 
+if (!function_exists('uploadLimitMb')) {
+  /**
+   * Size limit of an upload field in MB, as text for the page: "5" or "0,5".
+   */
+  function uploadLimitMb(string $type): string
+  {
+    $size = (string) round((int) config('media.upload_limits.'.$type.'.max_kb') / 1024, 1);
+
+    return app()->getLocale() === 'de' ? str_replace('.', ',', $size) : $size;
+  }
+}
+
+if (!function_exists('uploadLimitAttributes')) {
+  /**
+   * Lets the browser refuse a file that the server would refuse as well (assets/js/dashboard-shell.js).
+   */
+  function uploadLimitAttributes(string $type, string $label): \Illuminate\Support\HtmlString
+  {
+    return new \Illuminate\Support\HtmlString(sprintf(
+      'data-wv-max-kb="%d" data-wv-too-large="%s"',
+      (int) config('media.upload_limits.'.$type.'.max_kb'),
+      e(__('messages.upload.validation.max', ['label' => $label, 'size' => uploadLimitMb($type)]))
+    ));
+  }
+}
+
+if (!function_exists('wayvioPrivacyUrl')) {
+  /**
+   * The privacy policy of Wayvio, always on the Wayvio address: custom domains do not have that page.
+   */
+  function wayvioPrivacyUrl(?string $preferredLocale = null): string
+  {
+    return wayvioAppUrl(route('pagesPrivacy', ['legal_lang' => legalDocumentLocale($preferredLocale)], false));
+  }
+}
+
+if (!function_exists('hubPrivacyUrl')) {
+  /**
+   * Where a hub sends its visitors for the privacy policy: to its own one if there is one, otherwise to the one of Wayvio.
+   */
+  function hubPrivacyUrl(\App\Models\User $hub, ?string $preferredLocale = null): string
+  {
+    if (!is_array(\App\Models\UserData::getData((int) $hub->id, 'legal_privacy_layer_model'))) {
+      return wayvioPrivacyUrl($preferredLocale);
+    }
+
+    $domainResolver = app(\App\Services\Domains\DomainUrlResolver::class);
+
+    return rtrim($domainResolver->profileUrlForEditor($domainResolver->ownerForPageUser($hub), $hub), '/') . '/privacy';
+  }
+}
+
 if (!function_exists('currentTenantContext')) {
   function currentTenantContext(): ?\App\Support\Tenancy\TenantContext
   {
@@ -854,5 +1175,21 @@ if (!function_exists('currentTenantOwnerId')) {
 
     $tenantOwnerId = $context->tenantOwnerUserId();
     return $tenantOwnerId > 0 ? $tenantOwnerId : null;
+  }
+}
+
+if (!function_exists('hubRoute')) {
+  /**
+   * Route of an action on the hub that is open in the editor. An agency can have several hubs open in several
+   * tabs, so the address names the hub the page shows. AgencyHubContext reads it back from page_id.
+   *
+   * @param mixed $parameters
+   */
+  function hubRoute(string $name, mixed $parameters = []): string
+  {
+    $context = currentTenantContext();
+    $hub = $context?->isAgencyAccount() ? ['page_id' => $context->activeResourceUserId()] : [];
+
+    return route($name, array_merge(\Illuminate\Support\Arr::wrap($parameters), $hub));
   }
 }

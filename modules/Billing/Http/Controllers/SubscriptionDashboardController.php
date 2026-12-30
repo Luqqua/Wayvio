@@ -5,6 +5,11 @@ namespace Modules\Billing\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Services\Agency\AgencyHubQuotaManager;
 use App\Services\Billing\BillingClient;
+use App\Services\Compliance\ComplianceAuditService;
+use App\Services\Contract\CancellationTakeBack;
+use App\Services\Contract\ContractDeclaration;
+use App\Services\Contract\CustomerContract;
+use App\Services\Contract\CustomerNumber;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
@@ -75,6 +80,13 @@ class SubscriptionDashboardController extends Controller
             }
         }
         $manageInPortal = (bool) (($billingState['portal_available'] ?? null) ?? (!empty($subscription?->stripe_customer_id)));
+        $contract = CustomerContract::of($user);
+        // Someone who bought at Stripe before keeps the customer there, so only the subscription tells.
+        $manualBillingSubscription = !$startsNewSubscription && !$contract->exists();
+        $billingSupportEmail = trim((string) config('billing.notifications.support_email', ''));
+        if ($billingSupportEmail === '') {
+            $billingSupportEmail = 'support@wayvio.de';
+        }
         $rawUpgradePreviews = is_array($billingState) ? ($billingState['upgrade_previews'] ?? []) : [];
         $upgradePreviews = collect(is_array($rawUpgradePreviews) ? $rawUpgradePreviews : [])
             ->filter(static fn ($preview): bool => is_array($preview))
@@ -92,7 +104,7 @@ class SubscriptionDashboardController extends Controller
                 $currencyRaw = $preview['currency'] ?? null;
                 $currency = is_string($currencyRaw) && $currencyRaw !== ''
                     ? strtolower(substr($currencyRaw, 0, 3))
-                    : 'usd';
+                    : 'eur';
 
                 return [
                     'tier_id' => isset($preview['tier_id']) && is_numeric($preview['tier_id']) ? (int) $preview['tier_id'] : null,
@@ -113,7 +125,7 @@ class SubscriptionDashboardController extends Controller
         $upgradePreviewBySlug = $upgradePreviews->keyBy('tier_slug');
 
         $agencyHubMin = max(2, AgencyHubQuotaManager::minAgencyHubs());
-        $agencyHubMax = max($agencyHubMin, min(10, AgencyHubQuotaManager::maxAgencyHubs()));
+        $agencyHubMax = AgencyHubQuotaManager::maxBillingAgencyHubs();
 
         $planConfig = $resolver->plans()
             ->map(function ($plan) {
@@ -185,12 +197,11 @@ class SubscriptionDashboardController extends Controller
 
         $currentHubSlots = 1;
         if ($currentSlug === 'agency') {
+            $includedHubSlots = (int) ($subscription?->hub_slots_included ?? $agencyHubMin);
+            $addonHubSlots = max(0, (int) ($subscription?->hub_slots_addon ?? 0));
             $currentHubSlots = max(
                 $agencyHubMin,
-                min(
-                    $agencyHubMax,
-                    (int) ($subscription?->hub_slots_included ?? $agencyHubMin)
-                )
+                AgencyHubQuotaManager::clampAgencyHubs($includedHubSlots) + $addonHubSlots
             );
         }
 
@@ -200,7 +211,7 @@ class SubscriptionDashboardController extends Controller
                 return null;
             }
 
-            return '€' . number_format($cents / 100, 2);
+            return displayPrice($cents);
         };
         $resolveMonthlyTotalCents = static function (string $slug, ?int $hubCount = null) use ($planConfig, $agencyHubMin): ?int {
             $cfg = $planConfig[$slug] ?? null;
@@ -220,16 +231,21 @@ class SubscriptionDashboardController extends Controller
 
             return $base + ($extraHubs * $extraHubPrice);
         };
+        $canTakeBack = $cancelAtPeriodEnd && $contract->canBeTakenBack();
+        $cancellationNotice = '';
+        if ($cancelAtPeriodEnd && $contract->endsAt()) {
+            $lastCharge = $subscription?->hasOpenPayment() ? null : ContractDeclaration::lastCharge($billingState['renewals'] ?? null, $contract->renewalCents());
+            $cancellationNotice = __('Your contract is cancelled and ends on :date.', ['date' => displayDate($contract->endsAt())])
+                . ($lastCharge === null ? '' : ' ' . __('contract.labels.last_charge') . ": {$lastCharge}.");
+        }
+
         $statusNotice = '';
-        $locale = app()->getLocale();
-        if ($cancelAtPeriodEnd && $subscriptionExpiresAt) {
-            $formattedDate = $subscriptionExpiresAt->locale($locale)->isoFormat('LL');
-            $statusNotice = __('Cancellation is scheduled for :date.', ['date' => $formattedDate]);
-        } elseif ($hasPendingChange && $subscriptionExpiresAt) {
-            $effectiveOn = $subscriptionExpiresAt->locale($locale)->isoFormat('LL');
+        // A smaller plan starts with the next renewal. If the contract ends before that, it is not worth a word.
+        if (($pendingTierId !== null || $pendingHubCount !== null) && $subscriptionExpiresAt && $contract->canEndEarlier()) {
+            $effectiveOn = displayDate($subscriptionExpiresAt);
             $currentPlanName = $tier?->name ?? $resolver->displayName($currentSlug);
             $currentPlanLabel = $currentSlug === 'agency'
-                ? sprintf('%s (%d hubs)', $currentPlanName, $currentHubSlots)
+                ? sprintf('%s (%d Hubs)', $currentPlanName, $currentHubSlots)
                 : $currentPlanName;
 
             $scheduledSlug = $pendingTierSlug !== '' ? $pendingTierSlug : $currentSlug;
@@ -246,7 +262,7 @@ class SubscriptionDashboardController extends Controller
             }
 
             $scheduledPlanLabel = $scheduledSlug === 'agency' && $scheduledHubCount !== null
-                ? sprintf('%s (%d hubs)', $scheduledName, $scheduledHubCount)
+                ? sprintf('%s (%d Hubs)', $scheduledName, $scheduledHubCount)
                 : $scheduledName;
             $statusNotice = __('Current: :current. Scheduled: :scheduled on :date.', [
                 'current' => $currentPlanLabel,
@@ -280,11 +296,21 @@ class SubscriptionDashboardController extends Controller
             'pending_hub_count' => $pendingHubCount,
             'billing_history' => $recorder->getForDashboard($user),
             'checkout_url_endpoint' => url('/checkout/session'),
+            'terms_version' => app(ComplianceAuditService::class)->currentAgreementSnapshot('agb')['version'],
             'allowed_upgrade_slug' => $startsNewSubscription ? $allowedSlugs : [],
+            'cancellation_notice' => $cancellationNotice,
             'downgrade_notice' => $statusNotice,
             'plan_comparison' => $planConfig->values(),
             'starts_new_subscription' => $startsNewSubscription,
             'manage_in_portal' => $manageInPortal,
+            'payment_open' => $manageInPortal && (bool) $subscription?->hasOpenPayment(),
+            'manual_billing_subscription' => $manualBillingSubscription,
+            'billing_support_email' => $billingSupportEmail,
+            'can_cancel' => $contract->isRunning() && $contract->canEndEarlier(),
+            'take_back_consequences' => $canTakeBack ? CancellationTakeBack::consequences($user, $contract) : [],
+            'lifts_cancellation' => $canTakeBack ? __('contract.order.lifts_cancellation', ['date' => displayDate($contract->endsAt())]) : null,
+            'can_withdraw' => $contract->exists(),
+            'customer_number' => CustomerNumber::of((int) $user->id),
             'has_paid_entitlement' => !$startsNewSubscription,
             'has_pending_change' => $hasPendingChange,
             'cancel_at_period_end' => $cancelAtPeriodEnd,

@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 class ReportCommentCommand extends BaseModCommand
 {
     protected $signature = 'report:comment {report_id} {comment?} {--clear}';
-    protected $description = 'Kommentar für eine Meldung setzen (max 40 Zeichen).';
+    protected $description = 'Set the comment of a report (40 characters at most).';
 
     public function handle(): int
     {
@@ -18,36 +18,36 @@ class ReportCommentCommand extends BaseModCommand
 
         $report = PageReport::withTrashed()->find((int) $this->argument('report_id'));
         if (!$report) {
-            $this->error('Meldung nicht gefunden.');
+            $this->error('Report not found.');
             return Command::FAILURE;
         }
         if ($report->trashed()) {
-            $this->error('Meldung ist gelöscht. Kommentar nicht möglich.');
+            $this->error('The report is deleted, it cannot be commented.');
             return Command::FAILURE;
         }
 
         if ($this->option('clear')) {
             $report->moderator_comment = null;
             $report->save();
-            $this->info("Kommentar für Meldung #{$report->id} gelöscht.");
+            $this->info("Comment of report #{$report->id} cleared.");
             return Command::SUCCESS;
         }
 
         $comment = trim((string) $this->argument('comment'));
         if ($comment === '') {
-            $this->error('Kommentar fehlt. Oder nutze --clear zum Löschen.');
+            $this->error('The comment is missing. Use --clear to remove one.');
             return Command::FAILURE;
         }
 
         if (mb_strlen($comment) > 40) {
-            $this->error('Kommentar darf maximal 40 Zeichen haben.');
+            $this->error('The comment can have 40 characters at most.');
             return Command::FAILURE;
         }
 
         $report->moderator_comment = $comment;
         $report->save();
 
-        $this->info("Kommentar für Meldung #{$report->id} gespeichert.");
+        $this->info("Comment of report #{$report->id} saved.");
         return Command::SUCCESS;
     }
 }

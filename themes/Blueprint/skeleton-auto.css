@@ -10,12 +10,12 @@
 html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
-  overflow-x: hidden; overflow-x: clip; background-color: #12101E; overscroll-behavior-x: none;
+  overflow-x: hidden; overflow-x: clip; background-color: #002d52; overscroll-behavior-x: none;
 }
 
 html::before {
   content: ""; position: fixed; top: -220px; right: 0; bottom: -220px; left: 0;
-  pointer-events: none; z-index: -3; background: #12101E;
+  pointer-events: none; z-index: -3; background: #002d52;
   -webkit-transform: translateZ(0); transform: translateZ(0); will-change: transform;
 }
 
@@ -56,15 +56,14 @@ a, a:hover, a:focus, a:active { color: #FFFFFF; text-decoration: none; }
 
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
-  body::before {
-    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
-    pointer-events: none; z-index: -1;
+  body {
     background:
       repeating-linear-gradient(0deg,  transparent 0 31px, oklch(0.85 0.08 230 / 0.18) 31px 32px),
       repeating-linear-gradient(90deg, transparent 0 31px, oklch(0.85 0.08 230 / 0.18) 31px 32px),
       repeating-linear-gradient(0deg,  transparent 0 159px, oklch(0.85 0.10 230 / 0.40) 159px 160px),
       repeating-linear-gradient(90deg, transparent 0 159px, oklch(0.85 0.10 230 / 0.40) 159px 160px),
       radial-gradient(120% 100% at 50% 50%, oklch(0.32 0.10 240) 0%, oklch(0.22 0.08 240) 100%);
+    background-attachment: scroll;
   }
 }
 
@@ -73,6 +72,8 @@ body {
   padding: 0;
   width: 100%;
   max-width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   color: #FFFFFF;
   background-color: transparent;
   position: relative;

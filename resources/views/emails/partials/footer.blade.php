@@ -1,9 +1,9 @@
 @php
     $mailFooterLocale = strtolower((string) app()->getLocale());
     $mailFooterIsEnglish = str_starts_with($mailFooterLocale, 'en');
-    $mailFooterSupportEmail = config('billing.notifications.support_email') ?: env('BILLING_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS', 'support@example.com'));
-    $mailFooterImprintUrl = url('/imprint');
-    $mailFooterPrivacyUrl = url('/privacy');
+    $mailFooterSupportEmail = config('billing.notifications.support_email') ?: env('BILLING_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS', 'support@wayvio.de'));
+    $mailFooterImprintUrl = route('pagesImprint', ['legal_lang' => $mailFooterIsEnglish ? 'en' : 'de']);
+    $mailFooterPrivacyUrl = route('pagesPrivacy', ['legal_lang' => $mailFooterIsEnglish ? 'en' : 'de']);
 @endphp
 
 <div style="margin-top: 32px; padding-top: 18px; border-top: 1px solid #e8e5df; color: #6b7280; font-size: 12px; line-height: 1.6;">

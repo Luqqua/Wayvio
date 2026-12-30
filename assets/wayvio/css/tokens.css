@@ -1,0 +1,166 @@
+/* Wayvio design tokens. Reference: DESIGN.md in the repository root.
+   Every alias is declared in both blocks: the dashboard sets .dark on <body>, so a value that
+   reads another variable on :root would keep its light result in dark mode. */
+:root {
+  color-scheme: light;
+
+  /* Brand, identical in both modes */
+  --wv-petrol: #0F3D3E;
+  --wv-teal: #14B8A6;
+
+  /* Surfaces */
+  --wv-canvas: #F3F7F7;
+  --wv-surface: #FFFFFF;
+  --wv-raised: #FFFFFF;
+  --wv-sunken: #E8EFEF;
+  --wv-line: #D5DEDE;
+  --wv-field: #728584;
+
+  /* Text */
+  --wv-ink: #052323;
+  --wv-muted: #3C5555;
+  --wv-subtle: #526868;
+  --wv-link: #006A61;
+  --wv-link-hover: #0F3D3E;
+
+  /* Main action */
+  --wv-action: #0F3D3E;
+  --wv-action-hover: #185152;
+  --wv-action-press: #082C2D;
+  --wv-on-action: #FFFFFF;
+
+  /* Teal action, for petrol areas and public pages */
+  --wv-accent: #14B8A6;
+  --wv-accent-hover: #32CBB8;
+  --wv-accent-press: #17A192;
+  --wv-on-accent: #052323;
+
+  /* Selected and switched on */
+  --wv-selected: #007A6F;
+  --wv-selected-soft: #DDF7F2;
+  --wv-on-selected: #FFFFFF;
+  --wv-focus: #007A6F;
+
+  /* Status */
+  --wv-good: #186F3B;
+  --wv-good-soft: #E3F8E7;
+  --wv-good-line: #AFDFBB;
+  --wv-warn: #8A560C;
+  --wv-warn-soft: #FFF3DA;
+  --wv-warn-line: #F0CF94;
+  --wv-bad: #B52B28;
+  --wv-bad-soft: #FFEEED;
+  --wv-bad-line: #FCC0BC;
+  --wv-bad-fill: #B52B28;
+  --wv-bad-fill-hover: #9A2020;
+  --wv-on-bad-fill: #FFFFFF;
+
+  /* Petrol rail: sidebar and public footer */
+  --wv-rail: #0F3D3E;
+  --wv-rail-hover: #1C4848;
+  --wv-rail-active: #235354;
+  --wv-rail-line: #2D5555;
+  --wv-rail-ink: #FFFFFF;
+  --wv-rail-muted: #B4CECB;
+  --wv-rail-subtle: #92B2B0;
+
+  /* Depth: only for things that float */
+  --wv-float: 0 1px 2px rgba(5, 35, 35, .08), 0 14px 36px -10px rgba(5, 35, 35, .24);
+  --wv-lift: 0 1px 2px rgba(5, 35, 35, .10), 0 8px 20px -6px rgba(5, 35, 35, .20);
+  --wv-scrim: rgba(5, 35, 35, .48);
+
+  /* Type */
+  --wv-font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wv-text-display: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem);
+  --wv-text-h1: 1.625rem;
+  --wv-text-h2: 1.1875rem;
+  --wv-text-h3: 1rem;
+  --wv-text-body: .9375rem;
+  --wv-text-ui: .875rem;
+  --wv-text-small: .8125rem;
+
+  /* Space, 4 px base */
+  --wv-1: .25rem;
+  --wv-2: .5rem;
+  --wv-3: .75rem;
+  --wv-4: 1rem;
+  --wv-6: 1.5rem;
+  --wv-8: 2rem;
+  --wv-12: 3rem;
+  --wv-16: 4rem;
+  --wv-24: 6rem;
+  --wv-width-form: 45rem;
+  --wv-width-page: 72rem;
+
+  /* Shape */
+  --wv-radius-control: 8px;
+  --wv-radius-panel: 12px;
+  --wv-radius-float: 14px;
+  --wv-radius-pill: 999px;
+  --wv-fold: 30px;
+
+  /* Motion */
+  --wv-fast: 120ms;
+  --wv-slow: 220ms;
+  --wv-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --wv-canvas: #0B1515;
+  --wv-surface: #121E1E;
+  --wv-raised: #1A2828;
+  --wv-sunken: #081010;
+  --wv-line: #273838;
+  --wv-field: #637979;
+
+  --wv-ink: #E7EFEE;
+  --wv-muted: #AEBCBC;
+  --wv-subtle: #8E9F9F;
+  --wv-link: #5FD5C3;
+  --wv-link-hover: #A5EBDF;
+
+  --wv-action: #14B8A6;
+  --wv-action-hover: #32CBB8;
+  --wv-action-press: #17A192;
+  --wv-on-action: #001616;
+
+  --wv-on-accent: #001616;
+
+  --wv-selected: #26C4B2;
+  --wv-selected-soft: #0E3632;
+  --wv-on-selected: #001616;
+  --wv-focus: #5FD5C3;
+
+  --wv-good: #78D694;
+  --wv-good-soft: #163120;
+  --wv-good-line: #2C583A;
+  --wv-warn: #EFBF6C;
+  --wv-warn-soft: #392913;
+  --wv-warn-line: #694D22;
+  --wv-bad: #F6908D;
+  --wv-bad-soft: #411E1E;
+  --wv-bad-line: #813939;
+  --wv-bad-fill: #C23A36;
+  --wv-bad-fill-hover: #AD302D;
+  --wv-on-bad-fill: #FFFFFF;
+
+  --wv-rail: #072626;
+  --wv-rail-hover: #113434;
+  --wv-rail-active: #184041;
+  --wv-rail-line: #1E3B3B;
+  --wv-rail-muted: #AFC3C1;
+  --wv-rail-subtle: #8BA4A2;
+
+  --wv-float: 0 0 0 1px #2E4141, 0 18px 44px -10px rgba(0, 0, 0, .70);
+  --wv-lift: 0 0 0 1px #2E4141, 0 10px 24px -6px rgba(0, 0, 0, .60);
+  --wv-scrim: rgba(0, 10, 10, .66);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --wv-fast: 1ms;
+    --wv-slow: 1ms;
+  }
+}

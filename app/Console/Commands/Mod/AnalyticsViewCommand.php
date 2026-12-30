@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 class AnalyticsViewCommand extends BaseModCommand
 {
     protected $signature = 'analytics:view {user_id}';
-    protected $description = 'Aggregierte Internal-API-Analytics eines Users anzeigen.';
+    protected $description = 'Show the analytics totals of a user from the internal API.';
 
 
     public function handle(): int
@@ -21,7 +21,7 @@ class AnalyticsViewCommand extends BaseModCommand
 
         $user = User::find($this->argument('user_id'));
         if (!$user) {
-            $this->error('User nicht gefunden.');
+            $this->error('User not found.');
             return Command::FAILURE;
         }
 
@@ -42,7 +42,7 @@ class AnalyticsViewCommand extends BaseModCommand
 
         $topLinks = $aggregates['top_links'] ?? [];
         if (!is_array($topLinks) || $topLinks === []) {
-            $this->info('Keine Top-Links in den letzten 30 Tagen.');
+            $this->info('No top links in the last 30 days.');
             return Command::SUCCESS;
         }
 

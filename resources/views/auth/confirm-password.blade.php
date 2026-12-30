@@ -1,36 +1,15 @@
-<x-guest-layout>
+<x-guest-layout :title="__('messages.Confirm Password')">
     <x-auth-card>
-        <x-slot name="logo">
-            <a href="{{ url('') }}">
-                <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-            </a>
-        </x-slot>
+        <h1 class="visually-hidden">{{ __('messages.Confirm') }}</h1>
+        <p class="wv-access-lead">{{ __('messages.auth_password') }}</p>
 
-        <div class="mb-4 text-sm text-gray-600">
-            {{__('messages.auth_password')}}
-        </div>
-
-        <!-- Validation Errors -->
-        <x-auth-validation-errors class="mb-4" :errors="$errors" />
+        <x-auth-validation-errors :errors="$errors" />
 
         <form method="POST" action="{{ route('password.confirm') }}">
             @csrf
+            <x-auth-field id="password" name="password" type="password" :label="__('Password')" required autocomplete="current-password" />
 
-            <!-- Password -->
-            <div>
-                <x-label for="password" :value="__('Password')" />
-
-                <x-input id="password" class="block mt-1 w-full"
-                                type="password"
-                                name="password"
-                                required autocomplete="current-password" />
-            </div>
-
-            <div class="flex justify-end mt-4">
-                <x-button>
-                    {{__('messages.Confirm')}}
-                </x-button>
-            </div>
+            <button type="submit" class="btn btn-primary">{{ __('messages.Confirm') }}</button>
         </form>
     </x-auth-card>
 </x-guest-layout>

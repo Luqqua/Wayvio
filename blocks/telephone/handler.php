@@ -7,7 +7,7 @@
  * @param mixed $linkType The link type information.
  * @return array The prepared link data.
  */
-function handleLinkType($request, $linkType) {
+function handleLinkType_telephone($request, $linkType) {
 
     $rules = [
         'link' => [
@@ -21,6 +21,7 @@ function handleLinkType($request, $linkType) {
         'title' => $request->title,
         'button_id' => "44",
         'link' => $request->link,
+        'use_button_style' => $request->boolean('use_button_style'),
     ];
 
     return ['rules' => $rules, 'linkData' => $linkData];

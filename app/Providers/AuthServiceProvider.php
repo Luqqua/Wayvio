@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Models\Link;
 use App\Policies\TenantResourcePolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Modules\CustomDomains\Models\UserCustomDomain;
 
@@ -28,6 +30,9 @@ class AuthServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->registerPolicies();
+        AuthenticateSession::redirectUsing(
+            static fn (Request $request): string => $request->isMethodSafe() ? $request->fullUrl() : route('login')
+        );
 
         Gate::define('tenant.access-resource', [TenantResourcePolicy::class, 'accessResource']);
         Gate::define('tenant.access-meta', [TenantResourcePolicy::class, 'accessMeta']);

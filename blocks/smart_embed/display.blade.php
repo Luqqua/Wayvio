@@ -1,7 +1,4 @@
 @php
-    $currentLocale = strtolower((string) app()->getLocale());
-    $isEnglishLocale = str_starts_with($currentLocale, 'en');
-
     $serviceDefinitions = [
         'youtube' => [
             'name' => 'YouTube',
@@ -68,7 +65,7 @@
             'consent_provider' => 'kit',
         ],
         'resmio_booking' => [
-            'name' => 'Resmio Buchung',
+            'name' => __('messages.smart_embed.name.resmio_booking'),
             'badge' => 'RS',
             'ratio' => '43 / 60',
             'min_height' => 600,
@@ -76,7 +73,7 @@
             'consent_provider' => 'resmio',
         ],
         'resmio_menu' => [
-            'name' => 'Resmio Speisekarte',
+            'name' => __('messages.smart_embed.name.resmio_menu'),
             'badge' => 'RM',
             'ratio' => '4 / 5',
             'min_height' => 805,
@@ -228,497 +225,39 @@
 
     $displayTitle = trim((string) ($link->title ?? ''));
     if ($displayTitle === '') {
-        $displayTitle = ($service['name'] ?? 'Externer Inhalt') . ' Inhalt';
+        $displayTitle = __('messages.smart_embed.title', ['service' => $service['name'] ?? '']);
     }
 
     $externalUrl = $sourceUrl !== '' ? $sourceUrl : $embedUrl;
-    $serviceName = $service['name'] ?? 'Externer Dienst';
     $placeholderDescription = $requiresCentralConsent
-        ? 'Externer Inhalt von ' . $serviceName . '. Zur Aktivierung ist Ihre Zustimmung erforderlich.'
-        : 'Externer Inhalt von ' . $serviceName . '. Wird automatisch geladen, sobald der Block sichtbar ist.';
-    $rawGlobalCustomCss = \App\Models\UserData::getData($userinfo->id ?? null, 'global_custom_button_css');
-    $globalCustomCss = is_string($rawGlobalCustomCss) ? trim($rawGlobalCustomCss) : '';
-    if (strtolower($globalCustomCss) === 'null') {
-        $globalCustomCss = '';
-    }
-    $themeForCapabilities = empty($GLOBALS['themeName'] ?? null) ? (string) ($userinfo->theme ?? 'default') : (string) $GLOBALS['themeName'];
-    $allowCustomButtons = templateCapability($themeForCapabilities, 'custom_buttons', $themeForCapabilities === 'default');
-    $useGlobalCustomStyle = ($globalCustomCss !== '') && $allowCustomButtons;
+        ? __('messages.smart_embed.placeholder_consent', ['service' => $service['name'] ?? ''])
+        : __('messages.smart_embed.placeholder_auto', ['service' => $service['name'] ?? '']);
+    $hubAppearance = $hubAppearance ?? hubAppearance($userinfo->id ?? null, ($GLOBALS['themeName'] ?? null) ?: ($userinfo->theme ?? null));
+    $linkButtonStyle = $hubAppearance->buttonStyle($hubAppearance->globalButtonCss);
 
-    $privacyPolicyUrl = '';
-    try {
-        $domainResolver = app(\App\Services\Domains\DomainUrlResolver::class);
-        $profileOwner = $domainResolver->ownerForPageUser($userinfo);
-        $profileUrl = $domainResolver->profileUrlForEditor($profileOwner, $userinfo);
-        if (is_string($profileUrl) && trim($profileUrl) !== '') {
-            $privacyPolicyUrl = rtrim($profileUrl, '/') . '/privacy';
-        }
-    } catch (\Throwable $exception) {
-        $privacyPolicyUrl = '';
-    }
-
-    if ($privacyPolicyUrl === '') {
-        $littlelink = trim((string) ($userinfo->littlelink ?? ''));
-        if ($littlelink !== '' && \Illuminate\Support\Facades\Route::has('privacy')) {
-            $privacyPolicyUrl = route('privacy', ['littlelink' => $littlelink]);
-        }
-    }
-
-    if ($privacyPolicyUrl === '') {
-        $privacyPolicyUrl = route('pagesPrivacy');
-    }
-
-    $privacyDetailsLabel = $isEnglishLocale ? 'Privacy details' : 'Datenschutzdetails';
-    $adjustSelectionLabel = $isEnglishLocale ? 'Adjust selection' : 'Auswahl anpassen';
+    $privacyPolicyUrl = hubPrivacyUrl($userinfo);
 @endphp
 
 @once
-<style>
-    .ls-smart-embed-card {
-        --ls-smart-embed-card-radius: 16px;
-        width: var(--ls-page-content-width, clamp(260px, 92vw, 520px));
-        box-sizing: border-box;
-        margin: 0 auto;
-        border-radius: var(--ls-smart-embed-card-radius);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        background: rgba(0, 0, 0, 0.16);
-        backdrop-filter: blur(2px);
-        overflow: hidden;
-    }
-
-    .ls-smart-embed__frame {
-        width: 100%;
-        min-height: var(--ls-smart-embed-min-height, 220px);
-        aspect-ratio: var(--ls-smart-embed-ratio, 16 / 9);
-        position: relative;
-        background: #dde1e4;
-    }
-
-    .ls-smart-embed__placeholder {
-        height: 100%;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-        text-align: center;
-        color: #1f2933;
-        background: linear-gradient(180deg, #eceff1 0%, #d9dee2 100%);
-    }
-
-    .ls-smart-embed__placeholder[hidden] {
-        display: none !important;
-    }
-
-    .ls-smart-embed__icon {
-        width: 54px;
-        height: 54px;
-        border-radius: 999px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: var(--ls-type-meta-size, 0.84rem);
-        font-weight: var(--ls-type-section-weight, 700);
-        letter-spacing: 0;
-        background: rgba(31, 41, 51, 0.12);
-        color: #1f2933;
-    }
-
-    .ls-smart-embed__title {
-        margin: 12px 0 8px;
-        font-size: var(--ls-type-section-size, 0.98rem);
-        font-weight: var(--ls-type-section-weight, 700);
-        line-height: var(--ls-type-section-line, 1.3);
-    }
-
-    .ls-smart-embed__description {
-        margin: 0;
-        font-size: var(--ls-type-small-size, 0.9rem);
-        line-height: var(--ls-type-small-line, 1.5);
-        color: #33404b;
-        max-width: 440px;
-    }
-
-    .ls-smart-embed__button {
-        margin-top: 12px;
-        border: 0;
-        border-radius: 999px;
-        padding: 9px 18px;
-        background: #1f2933;
-        color: #ffffff;
-        font-size: var(--ls-type-small-size, 0.84rem);
-        line-height: var(--ls-type-small-line, 1.45);
-        font-weight: 600;
-        letter-spacing: 0;
-        cursor: pointer;
-        transition: transform 0.16s ease, opacity 0.16s ease;
-    }
-
-    .ls-smart-embed__button:hover,
-    .ls-smart-embed__button:focus-visible {
-        transform: translateY(-1px);
-        opacity: 0.95;
-    }
-
-    .ls-smart-embed__external-link {
-        margin-top: 10px;
-        display: inline-block;
-        color: #1f2933;
-        font-size: var(--ls-type-small-size, 0.84rem);
-        line-height: var(--ls-type-small-line, 1.45);
-        font-weight: 600;
-        text-decoration: underline;
-        text-underline-offset: 2px;
-        word-break: break-word;
-    }
-
-    .ls-smart-embed__notice {
-        margin: 10px 0 0;
-        font-size: var(--ls-type-meta-size, 0.83rem);
-        line-height: var(--ls-type-meta-line, 1.25);
-        color: #4a5560;
-        max-width: 440px;
-    }
-
-    .ls-smart-embed__iframe {
-        position: absolute;
-        inset: 0;
-        display: block;
-        width: 100%;
-        height: 100%;
-        min-height: var(--ls-smart-embed-min-height, 220px);
-        border: 0;
-    }
-
-    .ls-smart-embed__gumroad {
-        position: relative;
-        background: #ffffff;
-        overflow: hidden;
-        width: 100%;
-        min-height: var(--ls-smart-embed-min-height, 520px);
-    }
-
-    .ls-smart-embed__gumroad .gumroad-product-embed {
-        width: 100%;
-        height: auto;
-        overflow: hidden;
-    }
-
-    .ls-smart-embed__gumroad iframe {
-        display: block !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        border: 0 !important;
-        overflow: hidden !important;
-    }
-
-    .ls-smart-embed__kit {
-        width: 100%;
-        min-height: var(--ls-smart-embed-min-height, 300px);
-        background: #ffffff;
-        overflow: hidden;
-    }
-
-    .ls-smart-embed__kit .formkit-form {
-        margin: 0 auto !important;
-        max-width: 100% !important;
-    }
-
-    .ls-smart-embed__resmio {
-        width: 100%;
-        min-height: var(--ls-smart-embed-min-height, 600px);
-        display: flex;
-        justify-content: center;
-        align-items: flex-start;
-        overflow: hidden;
-        background: #ffffff;
-    }
-
-    .ls-smart-embed-card--gumroad {
-        --ls-smart-embed-gumroad-top-cap: 12px;
-        position: relative;
-        isolation: isolate;
-    }
-
-    .ls-smart-embed-card--gumroad .ls-smart-embed__frame {
-        aspect-ratio: auto;
-        min-height: calc(var(--ls-smart-embed-min-height, 520px) + var(--ls-smart-embed-gumroad-top-cap));
-        height: auto;
-        overflow: hidden;
-        background: #ffffff;
-        position: relative;
-        padding-top: var(--ls-smart-embed-gumroad-top-cap);
-        box-sizing: border-box;
-        border-top-left-radius: var(--ls-smart-embed-card-radius, 16px);
-        border-top-right-radius: var(--ls-smart-embed-card-radius, 16px);
-    }
-
-    .ls-smart-embed-card--gumroad .ls-smart-embed__frame::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 0;
-        height: var(--ls-smart-embed-gumroad-top-cap);
-        background: #ffffff;
-        pointer-events: none;
-        z-index: 2;
-    }
-
-    .ls-smart-embed-card--gumroad .ls-smart-embed__gumroad {
-        position: relative;
-        z-index: 1;
-    }
-
-    .ls-smart-embed-card--gumroad .ls-smart-embed__frame,
-    .ls-smart-embed-card--gumroad .ls-smart-embed__gumroad,
-    .ls-smart-embed-card--gumroad .ls-smart-embed__gumroad .gumroad-product-embed,
-    .ls-smart-embed-card--gumroad .ls-smart-embed__gumroad iframe {
-        -webkit-transform: translateZ(0);
-        transform: translateZ(0);
-        backface-visibility: hidden;
-    }
-
-    .ls-smart-embed-card--kit .ls-smart-embed__frame {
-        aspect-ratio: auto;
-        min-height: var(--ls-smart-embed-min-height, 300px);
-        height: auto;
-        overflow: visible;
-        background: #ffffff;
-    }
-
-    .ls-smart-embed-card--resmio .ls-smart-embed__frame {
-        aspect-ratio: auto;
-        min-height: var(--ls-smart-embed-min-height, 600px);
-        height: auto;
-        overflow: visible;
-        background: #ffffff;
-    }
-
-    .ls-smart-embed__fallback {
-        padding: 16px;
-        color: #1f2933;
-        background: #eceff1;
-        text-align: center;
-    }
-
-    .ls-smart-embed__fallback p {
-        margin: 0;
-        font-size: var(--ls-type-body-size, 0.95rem);
-        line-height: var(--ls-type-body-line, 1.5);
-    }
-
-    .ls-smart-embed__fallback a {
-        margin-top: 10px;
-        display: inline-block;
-        color: #1f2933;
-        font-weight: 600;
-        text-decoration: underline;
-    }
-
-    .ls-smart-embed-link[hidden] {
-        display: none !important;
-    }
-
-    .ls-consent-banner {
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 9999;
-        padding: 9px 10px calc(9px + env(safe-area-inset-bottom));
-        background: #ffffff;
-        color: #1c2630;
-        border-top: 1px solid #d3dbe3;
-        box-shadow: 0 -8px 20px rgba(13, 24, 35, 0.18);
-        max-height: 60vh;
-        overflow-y: auto;
-    }
-
-    .ls-consent-banner h2 {
-        margin: 0;
-        font-size: var(--ls-type-section-size, 0.92rem);
-        line-height: var(--ls-type-section-line, 1.28);
-        font-weight: var(--ls-type-section-weight, 700);
-    }
-
-    .ls-consent-banner p {
-        margin: 0;
-        font-size: var(--ls-type-small-size, 0.82rem);
-        line-height: var(--ls-type-small-line, 1.4);
-    }
-
-    .ls-consent-banner a {
-        color: #0f4773;
-        text-decoration: underline;
-        text-underline-offset: 2px;
-    }
-
-    .ls-consent-banner__copy {
-        margin-top: 6px;
-    }
-
-    .ls-consent-banner__actions {
-        margin-top: 8px;
-        display: grid;
-        gap: 6px;
-    }
-
-    .ls-consent-banner__actions button,
-    .ls-consent-banner__confirm {
-        width: 100%;
-        min-height: 46px;
-        box-sizing: border-box;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border: 1px solid #1f2933;
-        border-radius: 999px;
-        padding: 7px 12px;
-        font-size: var(--ls-type-small-size, 0.83rem);
-        font-weight: 600;
-        line-height: var(--ls-type-small-line, 1.45);
-        background: #ffffff;
-        color: #1f2933;
-        cursor: pointer;
-    }
-
-    .ls-consent-banner__actions button[data-consent-action='accept-all'] {
-        background: #1f2933;
-        color: #ffffff;
-    }
-
-    .ls-consent-banner [hidden] {
-        display: none !important;
-    }
-
-    .ls-consent-banner__actions button:hover,
-    .ls-consent-banner__actions button:focus-visible {
-        opacity: 0.9;
-    }
-
-    .ls-consent-banner__selection {
-        margin-top: 8px;
-        border-top: 1px solid #d8e0e7;
-        padding-top: 10px;
-    }
-
-    .ls-consent-banner__checks {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        display: grid;
-        gap: 8px;
-    }
-
-    .ls-consent-banner__checks li {
-        margin: 0;
-    }
-
-    .ls-consent-banner__checks label {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: var(--ls-type-small-size, 0.84rem);
-        line-height: var(--ls-type-small-line, 1.35);
-        cursor: pointer;
-    }
-
-    .ls-consent-banner__checks input[type='checkbox'] {
-        margin: 0;
-        width: 18px;
-        height: 18px;
-        flex: 0 0 18px;
-        accent-color: #1f2933;
-    }
-
-    .ls-consent-banner__check-text {
-        display: inline-block;
-        line-height: var(--ls-type-meta-line, 1.25);
-    }
-
-    .ls-consent-banner__confirm {
-        margin-top: 10px;
-        background: #ffffff;
-        color: #1f2933;
-    }
-
-    .ls-consent-banner__confirm:hover,
-    .ls-consent-banner__confirm:focus-visible {
-        opacity: 0.9;
-    }
-
-    .ls-consent-banner__meta {
-        margin-top: 7px;
-    }
-
-    .ls-consent-banner__status {
-        margin-top: 7px;
-        min-height: 1.1em;
-        font-size: var(--ls-type-meta-size, 0.79rem);
-        color: #36526b;
-    }
-
-    @media (min-width: 768px) {
-        .ls-smart-embed-card {
-            width: clamp(260px, 92vw, 520px);
-        }
-
-        .ls-consent-banner {
-            left: 50%;
-            right: auto;
-            bottom: 12px;
-            transform: translateX(-50%);
-            width: min(510px, calc(100vw - 24px));
-            border: 1px solid #d3dbe3;
-            border-radius: 12px;
-            padding: 12px;
-            max-height: 70vh;
-            box-shadow: 0 14px 32px rgba(13, 24, 35, 0.25);
-        }
-    }
-
-    @media (max-width: 768px) {
-        .ls-smart-embed-card {
-            width: min(var(--ls-page-content-width, clamp(260px, 92vw, 520px)), 90vw);
-        }
-    }
-</style>
-
 @push('wayvio-body-end')
-<section
-    class="ls-consent-banner"
-    data-consent-banner
-    role="region"
-    aria-labelledby="ls-consent-title"
-    aria-describedby="ls-consent-description"
-    hidden
->
-    <h2 id="ls-consent-title">Externe Medien nur nach Zustimmung</h2>
-    <div class="ls-consent-banner__copy">
-        <p id="ls-consent-description">
-            Ohne Einwilligung bleiben externe Inhalte als normale Links sichtbar.
-        </p>
-        <p data-consent-used-providers hidden></p>
+<section class="hub-consent" data-consent-banner role="dialog" tabindex="-1" aria-labelledby="hub-consent-title" aria-describedby="hub-consent-description" hidden>
+    <h2 id="hub-consent-title">{{ __('messages.consent.title') }}</h2>
+    <p id="hub-consent-description">{{ __('messages.consent.description') }}</p>
+    <p data-consent-used-providers hidden></p>
+
+    <div class="hub-consent-actions">
+        <button type="button" data-consent-action="reject-all">{{ __('messages.consent.reject_all') }}</button>
+        <button type="button" data-consent-action="accept-all">{{ __('messages.consent.accept_all') }}</button>
+        <button type="button" class="is-plain" data-consent-action="adjust-selection">{{ __('messages.consent.adjust') }}</button>
     </div>
 
-    <div class="ls-consent-banner__actions">
-        <button type="button" data-consent-action="accept-all">Alle akzeptieren</button>
-        <button type="button" data-consent-action="adjust-selection">{{ $adjustSelectionLabel }}</button>
-        <button type="button" data-consent-action="reject-all">Alle ablehnen</button>
+    <div class="hub-consent-selection" data-consent-selection hidden>
+        <ul data-consent-provider-list></ul>
+        <button type="button" data-consent-action="confirm-selection">{{ __('messages.consent.confirm') }}</button>
     </div>
 
-    <div class="ls-consent-banner__selection" data-consent-selection hidden>
-        <ul class="ls-consent-banner__checks" data-consent-provider-list></ul>
-        <button type="button" class="ls-consent-banner__confirm" data-consent-action="confirm-selection">Auswahl bestätigen</button>
-    </div>
-
-    <div class="ls-consent-banner__meta">
-        <p><a href="{{ $privacyPolicyUrl }}" target="_blank" rel="noopener noreferrer nofollow">{{ $privacyDetailsLabel }}</a></p>
-    </div>
-
-    <p class="ls-consent-banner__status" data-consent-status aria-live="polite"></p>
+    <a href="{{ $privacyPolicyUrl }}" target="_blank" rel="noopener noreferrer nofollow">{{ __('messages.consent.privacy_details') }}</a>
+    <p class="hub-consent-status" data-consent-status aria-live="polite"></p>
 </section>
 @endpush
 
@@ -733,7 +272,18 @@
         $consentScopeSegments[] = 'slug:' . strtolower($consentScopeSlug);
     }
     $consentScopeToken = implode('|', $consentScopeSegments);
+    $consentTexts = [
+        'loading' => __('messages.smart_embed.loading'),
+        'used' => __('messages.consent.used'),
+        'savedAt' => __('messages.consent.saved_at'),
+        'unknownTime' => __('messages.consent.unknown_time'),
+        'allEnabled' => __('messages.consent.all_enabled'),
+        'allDisabled' => __('messages.consent.all_disabled'),
+        'saved' => __('messages.consent.saved'),
+        'withdrawn' => __('messages.consent.withdrawn'),
+    ];
 @endphp
+@push('wayvio-body-end')
 <script>
 (function () {
     if (window.__wayvioSmartEmbedReady) {
@@ -746,6 +296,7 @@
         var CONSENT_STORAGE_KEY_BASE = 'wayvio_external_media_consent';
         var CONSENT_SCOPE_TOKEN = @json($consentScopeToken);
         var CONSENT_VERSION = '2026-03-31.1';
+        var TEXTS = @json($consentTexts);
         var GUMROAD_EMBED_SCRIPT_URL = 'https://gumroad.com/js/gumroad-embed.js';
         var RESMIO_BOOKING_SCRIPT_BASE = 'https://static.resmio.com/static/de/widget.js';
         var EAGER_EMBED_LIMIT = 4;
@@ -771,6 +322,12 @@
 
         function nowIso() {
             return new Date().toISOString();
+        }
+
+        function readableTime(iso) {
+            var date = new Date(iso);
+
+            return isNaN(date.getTime()) ? TEXTS.unknownTime : date.toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' });
         }
 
         function normalizeScopeToken(rawScopeToken) {
@@ -1000,12 +557,12 @@
             clearDynamicEmbedContent(mountNode);
 
             var iframe = document.createElement('iframe');
-            iframe.className = 'ls-smart-embed__iframe';
+            iframe.className = 'hub-media-iframe';
             iframe.src = embedUrl;
             iframe.loading = rootElement.dataset.embedLoadMode === 'lazy' ? 'lazy' : 'eager';
             iframe.referrerPolicy = 'strict-origin-when-cross-origin';
             iframe.setAttribute('data-smart-embed-dynamic', 'iframe');
-            iframe.title = (rootElement.dataset.serviceName || 'Embedded content') + ' content';
+            iframe.title = rootElement.dataset.frameTitle;
             if (serviceKey === 'instagram' || serviceKey === 'calendly') {
                 iframe.setAttribute('scrolling', 'no');
                 iframe.style.overflow = 'hidden';
@@ -1032,7 +589,7 @@
                 return;
             }
 
-            toArray(mountNode.querySelectorAll('.ls-smart-embed__gumroad iframe')).forEach(function (iframe) {
+            toArray(mountNode.querySelectorAll('.hub-media-gumroad iframe')).forEach(function (iframe) {
                 iframe.setAttribute('scrolling', 'no');
                 iframe.style.overflow = 'hidden';
                 iframe.style.display = 'block';
@@ -1105,7 +662,7 @@
             clearDynamicEmbedContent(mountNode);
 
             var gumroadWrapper = document.createElement('div');
-            gumroadWrapper.className = 'ls-smart-embed__gumroad';
+            gumroadWrapper.className = 'hub-media-gumroad';
             gumroadWrapper.setAttribute('data-smart-embed-dynamic', 'gumroad');
 
             var gumroadEmbed = document.createElement('div');
@@ -1113,7 +670,7 @@
 
             var gumroadLink = document.createElement('a');
             gumroadLink.href = embedUrl;
-            gumroadLink.textContent = 'Loading...';
+            gumroadLink.textContent = TEXTS.loading;
 
             gumroadEmbed.appendChild(gumroadLink);
             gumroadWrapper.appendChild(gumroadEmbed);
@@ -1143,7 +700,7 @@
                 return;
             }
 
-            toArray(rootElement.querySelectorAll('.ls-smart-embed__kit .formkit-form')).forEach(function (formElement) {
+            toArray(rootElement.querySelectorAll('.hub-media-kit .formkit-form')).forEach(function (formElement) {
                 formElement.style.marginTop = '0';
                 formElement.style.marginBottom = '0';
                 formElement.style.marginLeft = 'auto';
@@ -1210,7 +767,7 @@
             clearDynamicEmbedContent(mountNode);
 
             var kitWrapper = document.createElement('div');
-            kitWrapper.className = 'ls-smart-embed__kit';
+            kitWrapper.className = 'hub-media-kit';
             kitWrapper.setAttribute('data-smart-embed-dynamic', 'kit');
 
             var kitScript = document.createElement('script');
@@ -1268,7 +825,7 @@
             clearDynamicEmbedContent(mountNode);
 
             var bookingWrapper = document.createElement('div');
-            bookingWrapper.className = 'ls-smart-embed__resmio';
+            bookingWrapper.className = 'hub-media-resmio';
             bookingWrapper.setAttribute('data-smart-embed-dynamic', 'resmio-booking');
 
             var bookingContainer = document.createElement('div');
@@ -1513,7 +1070,7 @@
                 var providerNames = usedProviders.map(function (provider) {
                     return PROVIDER_LABELS[provider] || provider;
                 });
-                usedProvidersInfo.textContent = 'Auf dieser Seite genutzt: ' + providerNames.join(', ');
+                usedProvidersInfo.textContent = TEXTS.used.replace(':providers', providerNames.join(', '));
                 usedProvidersInfo.hidden = false;
             } else {
                 usedProvidersInfo.hidden = true;
@@ -1543,7 +1100,6 @@
                 input.type = 'checkbox';
                 input.setAttribute('data-consent-provider-toggle', provider);
                 input.checked = consentState.providers[provider] === true;
-                text.className = 'ls-consent-banner__check-text';
                 text.textContent = PROVIDER_LABELS[provider] || provider;
 
                 label.appendChild(input);
@@ -1575,9 +1131,10 @@
             }
         }
 
-        function focusPrimaryAction() {
-            if (acceptAllButton) {
-                acceptAllButton.focus();
+        function focusBanner() {
+            // After sending the form the answer keeps the focus
+            if (!document.activeElement || !document.activeElement.closest('.hub-form')) {
+                consentBanner.focus({ preventScroll: true });
             }
         }
 
@@ -1588,7 +1145,7 @@
 
             closeSelection();
             consentBanner.hidden = false;
-            setTimeout(focusPrimaryAction, 0);
+            setTimeout(focusBanner, 0);
         }
 
         function closeBanner() {
@@ -1668,7 +1225,7 @@
         var currentConsent = readConsent();
 
         if (currentConsent.decisionMade) {
-            setStatus('Gespeichert am ' + (currentConsent.updatedAt || currentConsent.decidedAt || 'unbekannt') + '. Version: ' + currentConsent.version + '.');
+            setStatus(TEXTS.savedAt.replace(':time', readableTime(currentConsent.updatedAt || currentConsent.decidedAt)).replace(':version', currentConsent.version));
         }
 
         applyManagedEmbeds(currentConsent);
@@ -1682,7 +1239,7 @@
                 currentConsent = acceptAllConsent(currentConsent);
                 writeConsent(currentConsent);
                 applyManagedEmbeds(currentConsent);
-                setStatus('Alle externen Medien aktiviert.');
+                setStatus(TEXTS.allEnabled);
                 closeBanner();
             });
         }
@@ -1698,7 +1255,7 @@
                 currentConsent = rejectAllConsent(currentConsent);
                 writeConsent(currentConsent);
                 applyManagedEmbeds(currentConsent);
-                setStatus('Alle externen Medien deaktiviert.');
+                setStatus(TEXTS.allDisabled);
                 closeBanner();
             });
         }
@@ -1708,7 +1265,7 @@
                 currentConsent = buildSelectionFromToggles(currentConsent);
                 writeConsent(currentConsent);
                 applyManagedEmbeds(currentConsent);
-                setStatus('Auswahl gespeichert.');
+                setStatus(TEXTS.saved);
                 closeBanner();
             });
         }
@@ -1720,7 +1277,7 @@
                 clearConsent();
                 currentConsent = baseConsentState();
                 applyManagedEmbeds(currentConsent);
-                setStatus('Einwilligung widerrufen. Bitte neue Auswahl treffen.');
+                setStatus(TEXTS.withdrawn);
                 openBanner();
             });
         });
@@ -1734,95 +1291,68 @@
     init();
 })();
 </script>
+@endpush
 @endonce
 
-<div style="--delay: {{ $initial }}s" class="button-entrance" data-smart-embed-wrapper>
+<div class="hub-embed" data-smart-embed-wrapper>
     @if($isRenderable)
         @if($requiresCentralConsent && $externalUrl !== '')
             <a
                 id="{{ $link->id }}"
-                class="button button-custom button-click button-hover icon-hover ls-link-interactive ls-smart-embed-link"
+                class="hub-button button-click"
                 data-smart-embed-link
                 href="{{ $externalUrl }}"
-                @if($useGlobalCustomStyle) style="{{ $globalCustomCss }}" @endif
+                @if($linkButtonStyle !== '') style="{{ $linkButtonStyle }}" @endif
                 target="_blank"
-                rel="noopener noreferrer nofollow noindex"
-                aria-label="{{ $displayTitle }} extern öffnen"
+                rel="noopener noreferrer nofollow ugc noindex"
+                aria-label="{{ __('messages.smart_embed.open_external', ['title' => $displayTitle]) }}"
             >
-                <span class="button-text-wrapper">{{ $displayTitle }}</span>
+                <span class="hub-button-label">{{ $displayTitle }}</span>
             </a>
         @endif
 
         <section
-            class="ls-smart-embed-card fadein @if($serviceKey === 'gumroad') ls-smart-embed-card--gumroad @endif @if($serviceKey === 'kit') ls-smart-embed-card--kit @endif @if(in_array($serviceKey, ['resmio_booking', 'resmio_menu'], true)) ls-smart-embed-card--resmio @endif"
+            class="hub-media is-{{ $serviceKey }}"
             data-smart-embed-card
+            aria-label="{{ $displayTitle }}"
             @if($requiresCentralConsent && $externalUrl !== '')
                 hidden
             @endif
-            style="--ls-smart-embed-ratio: {{ $service['ratio'] ?? '16 / 9' }}; --ls-smart-embed-min-height: {{ $service['min_height'] ?? 220 }}px;"
+            style="--hub-media-ratio: {{ $service['ratio'] ?? '16 / 9' }}; --hub-media-height: {{ $service['min_height'] ?? 220 }}px;"
         >
             <div
                 data-smart-embed-root
                 data-embed-url="{{ $embedUrl }}"
                 data-embed-id="{{ $embedId }}"
                 data-service-key="{{ $serviceKey }}"
-                data-service-name="{{ $service['name'] }}"
+                data-frame-title="{{ __('messages.smart_embed.title', ['service' => $service['name']]) }}"
                 data-embed-allow="{{ $embedAllow }}"
                 data-loaded="0"
                 @if($requiresCentralConsent)
                     data-consent-provider="{{ $consentProvider }}"
                 @endif
             >
-                <div class="ls-smart-embed__frame" data-smart-embed-frame>
-                    <div class="ls-smart-embed__placeholder" data-smart-embed-placeholder role="group" aria-label="{{ $service['name'] }} embed placeholder">
-                        <div class="ls-smart-embed__icon" aria-hidden="true">{{ $service['badge'] }}</div>
-                        <p class="ls-smart-embed__title">{{ $displayTitle }}</p>
-                        <p class="ls-smart-embed__description">{{ $placeholderDescription }}</p>
-
+                <div class="hub-media-frame" data-smart-embed-frame>
+                    <div class="hub-media-placeholder" data-smart-embed-placeholder>
+                        <h3>{{ $displayTitle }}</h3>
+                        <p class="hub-small">{{ $placeholderDescription }}</p>
                         @if(!$requiresCentralConsent)
-                            <button type="button" class="ls-smart-embed__button" data-smart-embed-load>
-                                Inhalt laden
-                            </button>
+                            <button type="button" class="hub-submit" data-smart-embed-load>{{ __('messages.smart_embed.load') }}</button>
                         @endif
-
                         @if($externalUrl !== '')
-                            <a
-                                class="ls-smart-embed__external-link"
-                                href="{{ $externalUrl }}"
-                                target="_blank"
-                                rel="noopener noreferrer nofollow"
-                            >
-                                Zum Original
-                            </a>
+                            <a href="{{ $externalUrl }}" target="_blank" rel="noopener noreferrer nofollow ugc">{{ __('messages.smart_embed.original') }}</a>
                         @endif
-
-                        <p class="ls-smart-embed__notice">
-                            @if($requiresCentralConsent)
-                                Externer Inhalt - Zustimmung erforderlich.
-                            @else
-                                Lädt automatisch beim Scrollen in den sichtbaren Bereich.
-                            @endif
-                        </p>
                     </div>
                 </div>
                 <noscript>
-                    <div class="ls-smart-embed__fallback">
-                        <p>JavaScript ist deaktiviert. Bitte öffnen Sie den Inhalt im neuen Tab.</p>
-                        @if($externalUrl !== '')
-                            <a href="{{ $externalUrl }}" target="_blank" rel="noopener noreferrer nofollow">Inhalt extern öffnen</a>
-                        @endif
-                    </div>
+                    <p class="hub-small">{{ __('messages.smart_embed.no_script') }}</p>
+                    @if($externalUrl !== '')
+                        <a href="{{ $externalUrl }}" target="_blank" rel="noopener noreferrer nofollow ugc">{{ __('messages.smart_embed.no_script_link') }}</a>
+                    @endif
                 </noscript>
             </div>
         </section>
     @else
-        <div class="ls-smart-embed__fallback">
-            <p>Dieser Embed-Inhalt ist aktuell nicht verfügbar.</p>
-            @if($externalUrl !== '')
-                <a class="button button-custom button-click button-hover icon-hover ls-link-interactive" @if($useGlobalCustomStyle) style="{{ $globalCustomCss }}" @endif href="{{ $externalUrl }}" target="_blank" rel="noopener noreferrer nofollow">
-                    <span class="button-text-wrapper">{{ $displayTitle }}</span>
-                </a>
-            @endif
-        </div>
+        <p class="hub-text">{{ __('messages.smart_embed.unavailable') }}</p>
     @endif
 </div>

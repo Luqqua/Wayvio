@@ -13,6 +13,7 @@ class CaptchaVerifier
     public const CONTEXT_LOGIN = 'login';
     public const CONTEXT_PASSWORD_RESET = 'password_reset';
     public const CONTEXT_REPORT = 'report';
+    public const CONTEXT_CONTRACT = 'contract';
     public const CONTEXT_FORMS_IMPRINT_CONTACT = 'forms_imprint_contact';
     public const CONTEXT_FORMS_HUB_CONTACT_BLOCK = 'forms_hub_contact_block';
 

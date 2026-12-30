@@ -1,7 +1,8 @@
 <?php
 
 $agencyMinHubs = max(2, (int) env('AGENCY_MIN_HUBS', 2));
-$agencyMaxHubs = max($agencyMinHubs, min(10, (int) env('AGENCY_MAX_HUBS', 10)));
+$agencyMaxHubs = max($agencyMinHubs, (int) env('AGENCY_MAX_HUBS', 100));
+$agencyBillingMaxHubs = max($agencyMinHubs, min($agencyMaxHubs, (int) env('AGENCY_BILLING_MAX_HUBS', 10)));
 $agencyDefaultHubs = (int) env('AGENCY_HUB_SLOTS', $agencyMinHubs);
 $agencyDefaultHubs = max($agencyMinHubs, min($agencyMaxHubs, $agencyDefaultHubs));
 $extraBillingPeriods = array_values(array_unique(array_filter(
@@ -48,6 +49,7 @@ return [
     'agency' => [
         'min_hubs' => $agencyMinHubs,
         'max_hubs' => $agencyMaxHubs,
+        'billing_max_hubs' => $agencyBillingMaxHubs,
         'default_hubs' => $agencyDefaultHubs,
     ],
 
@@ -68,7 +70,7 @@ return [
             'price_6m' => 0,
             'limits' => [
                 'max_pages' => 1,
-                'max_links_per_page' => 10,
+                'max_links_per_page' => 50,
                 'analytics_history_days' => 7,
                 'agency_hub_slots' => 1,
             ],
@@ -123,12 +125,12 @@ return [
             'name' => 'Basic',
             'slug' => 'basic',
             'description' => 'Starter plan with one managed hub and improved design options.',
-            'price_1m' => $periodPrice(1, (int) env('BASIC_PRICE_1M', 599)),
+            'price_1m' => $periodPrice(1, (int) env('BASIC_PRICE_1M', 399)),
             'price_3m' => $periodPrice(3, (int) env('BASIC_PRICE_3M', 1797)),
             'price_6m' => $periodPrice(6, (int) env('BASIC_PRICE_6M', 3594)),
             'limits' => [
                 'max_pages' => 1,
-                'max_links_per_page' => 25,
+                'max_links_per_page' => 200,
                 'analytics_history_days' => $basicAnalyticsHistoryDays,
                 'agency_hub_slots' => 1,
             ],
@@ -183,12 +185,12 @@ return [
             'name' => 'Pro',
             'slug' => 'pro',
             'description' => 'Professional tier with one hub, advanced analytics and full design control.',
-            'price_1m' => $periodPrice(1, (int) env('PRO_PRICE_1M', 1499)),
+            'price_1m' => $periodPrice(1, (int) env('PRO_PRICE_1M', 599)),
             'price_3m' => $periodPrice(3, (int) env('PRO_PRICE_3M', 4497)),
             'price_6m' => $periodPrice(6, (int) env('PRO_PRICE_6M', 8994)),
             'limits' => [
                 'max_pages' => 1,
-                'max_links_per_page' => 25,
+                'max_links_per_page' => 200,
                 'analytics_history_days' => $proAnalyticsHistoryDays,
                 'agency_hub_slots' => 1,
             ],
@@ -243,15 +245,15 @@ return [
             'name' => 'Agency',
             'slug' => 'agency',
             'description' => 'Enterprise managed-service tier with scalable hub slots and domain controls.',
-            'price_1m' => $periodPrice(1, (int) env('AGENCY_PRICE_1M', env('BUSINESS_PRICE_1M', 3999))),
+            'price_1m' => $periodPrice(1, (int) env('AGENCY_PRICE_1M', env('BUSINESS_PRICE_1M', 1799))),
             'price_3m' => $periodPrice(3, (int) env('AGENCY_PRICE_3M', env('BUSINESS_PRICE_3M', 11997))),
             'price_6m' => $periodPrice(6, (int) env('AGENCY_PRICE_6M', env('BUSINESS_PRICE_6M', 23994))),
             'included_hubs' => $agencyMinHubs,
-            'extra_hub_price_1m' => (int) env('AGENCY_ADDON_PRICE_1M', 900),
+            'extra_hub_price_1m' => (int) env('AGENCY_ADDON_PRICE_1M', 899),
             'limits' => [
                 'max_pages' => $agencyDefaultHubs,
                 'agency_hub_slots' => $agencyDefaultHubs,
-                'max_links_per_page' => 30,
+                'max_links_per_page' => 200,
                 'analytics_history_days' => $agencyAnalyticsHistoryDays,
             ],
             'features' => [

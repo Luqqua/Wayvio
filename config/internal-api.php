@@ -1,17 +1,5 @@
 <?php
 
-$partnerAllowedCountries = array_values(array_unique(array_filter(
-    array_map(
-        static fn ($country) => strtoupper(trim((string) $country)),
-        explode(',', (string) env('PARTNERS_ONBOARDING_ALLOWED_COUNTRIES', 'DE,AT')),
-    ),
-    static fn ($country) => preg_match('/^[A-Z]{2}$/', $country) === 1,
-)));
-
-if ($partnerAllowedCountries === []) {
-    $partnerAllowedCountries = ['DE', 'AT'];
-}
-
 return [
     'base_url' => env('INTERNAL_API_BASE_URL', env('ANALYTICS_API_BASE', 'http://127.0.0.1:8001')),
     'api_key' => env('INTERNAL_API_KEY', env('ANALYTICS_INTERNAL_API_KEY')),
@@ -51,7 +39,5 @@ return [
         'timeout' => (float) env('PARTNERS_MS_TIMEOUT', env('INTERNAL_API_TIMEOUT', 2.0)),
         'webhook_timeout' => (float) env('PARTNERS_MS_WEBHOOK_TIMEOUT', 15.0),
         'settle_verify_timeout' => (float) env('PARTNERS_MS_SETTLE_VERIFY_TIMEOUT', 10.0),
-        'default_country' => env('PARTNERS_ONBOARDING_DEFAULT_COUNTRY', 'DE'),
-        'allowed_countries' => $partnerAllowedCountries,
     ],
 ];

@@ -6,11 +6,12 @@ use Illuminate\Support\Str;
 
 class TemplateCatalogService
 {
-    private static ?array $cachedTemplates = null;
+    /** @var array<string, array<int, array<string, mixed>>> by language, because the previews carry text */
+    private static array $cachedTemplates = [];
 
     public static function flushCache(): void
     {
-        self::$cachedTemplates = null;
+        self::$cachedTemplates = [];
     }
 
     public function isEnabled(): bool
@@ -20,15 +21,13 @@ class TemplateCatalogService
 
     public function templates(bool $includeDisabled = false): array
     {
-        if (self::$cachedTemplates === null) {
-            self::$cachedTemplates = $this->buildTemplates();
-        }
+        $templates = self::$cachedTemplates[app()->getLocale()] ??= $this->buildTemplates();
 
         if ($includeDisabled) {
-            return self::$cachedTemplates;
+            return $templates;
         }
 
-        return array_values(array_filter(self::$cachedTemplates, static function (array $template): bool {
+        return array_values(array_filter($templates, static function (array $template): bool {
             return (bool) ($template['enabled'] ?? false);
         }));
     }
@@ -47,6 +46,22 @@ class TemplateCatalogService
         }
 
         return null;
+    }
+
+    /**
+     * Templates offered in the template picker: every selectable template plus the one the page already uses,
+     * so retired templates keep working for existing pages without being offered to new ones.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function selectableTemplates(?string $currentThemeName = null): array
+    {
+        $currentTheme = $this->normalizeTheme($currentThemeName);
+
+        return array_values(array_filter($this->templates(), function (array $template) use ($currentTheme): bool {
+            return ($template['selectable'] ?? true)
+                || $this->normalizeTheme($template['theme'] ?? 'default') === $currentTheme;
+        }));
     }
 
     public function templateByTheme(?string $themeName, bool $includeDisabled = false): ?array
@@ -248,7 +263,7 @@ class TemplateCatalogService
             'default' => [
                 'theme' => 'default',
                 'label' => 'Default',
-                'preview_url' => asset('assets/wayvio/images/themes/default.png'),
+                'preview_url' => asset('assets/wayvio/images/themes/no-preview.png'),
                 'config' => [],
             ],
         ];
@@ -290,10 +305,13 @@ class TemplateCatalogService
                 }
             }
 
-            $previewFile = $themePath . DIRECTORY_SEPARATOR . 'preview.png';
-            $previewUrl = file_exists($previewFile)
-                ? url('/themes/' . $entry . '/preview.png')
-                : asset('assets/wayvio/images/themes/no-preview.png');
+            $previewUrl = asset('assets/wayvio/images/themes/no-preview.png');
+            foreach (['preview.' . app()->getLocale() . '.webp', 'preview.webp'] as $previewFile) {
+                if (file_exists($themePath . DIRECTORY_SEPARATOR . $previewFile)) {
+                    $previewUrl = versionedThemeUrl($entry . '/' . $previewFile);
+                    break;
+                }
+            }
 
             $configPath = $themePath . DIRECTORY_SEPARATOR . 'config.php';
             $config = [];
@@ -371,6 +389,7 @@ class TemplateCatalogService
             'label' => (string) ($entry['label'] ?? $themeMeta['label'] ?? Str::headline($templateId)),
             'description' => (string) ($entry['description'] ?? ''),
             'enabled' => $this->toBool($entry['enabled'] ?? true, true),
+            'selectable' => $this->toBool($entry['selectable'] ?? true, true),
             'order' => (int) ($entry['order'] ?? 9999),
             'preview_url' => (string) ($entry['preview_url'] ?? $themeMeta['preview_url'] ?? asset('assets/wayvio/images/themes/no-preview.png')),
             'capabilities' => $capabilities,
@@ -378,6 +397,9 @@ class TemplateCatalogService
                 is_array($entry['design_defaults'] ?? null) ? $entry['design_defaults'] : [],
                 $themeConfig
             ),
+            'tones' => $this->normalizeColors($entry['tones'] ?? null),
+            'pattern' => $this->toBool($entry['pattern'] ?? false, false),
+            'busy' => $this->toBool($entry['busy'] ?? false, false),
             'variants' => $variants,
             'default_variant_id' => $defaultVariantId,
         ];
@@ -433,17 +455,7 @@ class TemplateCatalogService
             if ($cssPath !== '') {
                 $fullPath = base_path('themes/' . $themeSlug . '/' . $cssPath);
                 if (file_exists($fullPath)) {
-                    $cssUrl = url('/themes/' . $themeSlug . '/' . ltrim(str_replace('\\', '/', $cssPath), '/'));
-                }
-            }
-
-            $swatches = [];
-            if (is_array($variantConfig['swatches'] ?? null)) {
-                foreach ($variantConfig['swatches'] as $color) {
-                    $normalized = $this->normalizeHexColor(is_string($color) ? $color : null);
-                    if ($normalized !== null) {
-                        $swatches[] = $normalized;
-                    }
+                    $cssUrl = versionedThemeUrl($themeSlug . '/' . $cssPath);
                 }
             }
 
@@ -452,7 +464,11 @@ class TemplateCatalogService
                 'label' => (string) ($variantConfig['label'] ?? Str::headline($variantId)),
                 'css' => $cssPath !== '' ? $cssPath : null,
                 'css_url' => $cssUrl,
-                'swatches' => $swatches,
+                'swatches' => $this->normalizeColors($variantConfig['swatches'] ?? null),
+                'tones' => $this->normalizeColors($variantConfig['tones'] ?? null),
+                'design_defaults' => is_array($variantConfig['design_defaults'] ?? null)
+                    ? $this->normalizeDesignDefaults($variantConfig['design_defaults'], [])
+                    : null,
             ];
         }
 
@@ -463,6 +479,8 @@ class TemplateCatalogService
                 'css' => null,
                 'css_url' => null,
                 'swatches' => [],
+                'tones' => [],
+                'design_defaults' => null,
             ];
         }
 
@@ -560,6 +578,17 @@ class TemplateCatalogService
         }
 
         return preg_match('/^[A-Za-z0-9._\/-]+$/', $path) === 1;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function normalizeColors(mixed $colors): array
+    {
+        return array_values(array_filter(array_map(
+            fn (mixed $color): ?string => $this->normalizeHexColor(is_string($color) ? $color : null),
+            is_array($colors) ? $colors : []
+        )));
     }
 
     private function normalizeHexColor(?string $color): ?string

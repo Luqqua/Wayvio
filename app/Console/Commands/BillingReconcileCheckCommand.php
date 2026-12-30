@@ -6,6 +6,7 @@ use App\Services\Billing\BillingClient;
 use App\Services\Compliance\ComplianceAuditService;
 use App\Services\Observability\JobRunLogger;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Modules\Tiers\Models\UserSubscription;
 
@@ -55,6 +56,7 @@ class BillingReconcileCheckCommand extends Command
                         $userId = (int) $subscription->user_id;
                         $localStatus = strtolower(trim((string) ($subscription->stripe_status ?? '')));
                         $localCancelAtPeriodEnd = (bool) ($subscription->cancel_at_period_end ?? false);
+                        $localCancelAt = $subscription->cancel_at?->toIso8601String();
                         $localPendingTierId = $subscription->pending_tier_id !== null
                             ? (int) $subscription->pending_tier_id
                             : null;
@@ -87,15 +89,23 @@ class BillingReconcileCheckCommand extends Command
                             ?? ''
                         )));
                         $remoteCancelAtPeriodEnd = (bool) ($remoteSubscription['cancel_at_period_end'] ?? false);
+                        $remoteCancelAt = isset($remoteSubscription['cancel_at'])
+                            ? Carbon::parse($remoteSubscription['cancel_at'])->toIso8601String()
+                            : null;
                         $remotePendingTierId = isset($remoteSubscription['pending_tier_id'])
                             ? (int) $remoteSubscription['pending_tier_id']
                             : null;
 
+                        $freeWithRunningSubscription = in_array($remoteStatus, ['active', 'trialing'], true)
+                            && ($remoteSubscription['tier_slug'] ?? null) === config('tiers.default_free_slug', 'free');
+
                         if (
                             $remoteStatus === ''
                             || (
-                                $remoteStatus === $localStatus
+                                !$freeWithRunningSubscription
+                                && $remoteStatus === $localStatus
                                 && $remoteCancelAtPeriodEnd === $localCancelAtPeriodEnd
+                                && $remoteCancelAt === $localCancelAt
                                 && $remotePendingTierId === $localPendingTierId
                             )
                         ) {
@@ -106,10 +116,13 @@ class BillingReconcileCheckCommand extends Command
 
                         Log::warning('billing:reconcile-check mismatch', [
                             'user_id' => $userId,
+                            'free_with_running_subscription' => $freeWithRunningSubscription,
                             'local_stripe_status' => $localStatus,
                             'remote_stripe_status' => $remoteStatus,
                             'local_cancel_at_period_end' => $localCancelAtPeriodEnd,
                             'remote_cancel_at_period_end' => $remoteCancelAtPeriodEnd,
+                            'local_cancel_at' => $localCancelAt,
+                            'remote_cancel_at' => $remoteCancelAt,
                             'local_pending_tier_id' => $localPendingTierId,
                             'remote_pending_tier_id' => $remotePendingTierId,
                         ]);
@@ -120,10 +133,13 @@ class BillingReconcileCheckCommand extends Command
                             actorUserId: null,
                             source: 'billing.reconcile_check',
                             metadata: [
+                                'free_with_running_subscription' => $freeWithRunningSubscription,
                                 'local_stripe_status' => $localStatus,
                                 'remote_stripe_status' => $remoteStatus,
                                 'local_cancel_at_period_end' => $localCancelAtPeriodEnd,
                                 'remote_cancel_at_period_end' => $remoteCancelAtPeriodEnd,
+                                'local_cancel_at' => $localCancelAt,
+                                'remote_cancel_at' => $remoteCancelAt,
                                 'local_pending_tier_id' => $localPendingTierId,
                                 'remote_pending_tier_id' => $remotePendingTierId,
                                 'stripe_subscription_id' => $subscription->stripe_subscription_id,
@@ -140,7 +156,7 @@ class BillingReconcileCheckCommand extends Command
                 'errors' => $errors,
                 'started_at' => $startedAt->toIso8601String(),
                 'finished_at' => $finishedAt->toIso8601String(),
-                'duration_seconds' => $finishedAt->diffInSeconds($startedAt),
+                'duration_seconds' => $finishedAt->diffInSeconds($startedAt, absolute: true),
             ]);
 
             $runLogger->record(

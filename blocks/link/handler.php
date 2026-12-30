@@ -7,7 +7,7 @@
  * @param mixed $linkType The link type information.
  * @return array The prepared link data.
  */
-function handleLinkType($request, $linkType) {
+function handleLinkType_link($request, $linkType) {
 
     $rules = [
         'title' => [
@@ -16,7 +16,7 @@ function handleLinkType($request, $linkType) {
             'max:255',
         ],
     ];
-    
+
     if ($request->GetSiteIcon == "1") {
         $buttonID = "2";
     } else {

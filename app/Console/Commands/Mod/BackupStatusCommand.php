@@ -10,8 +10,8 @@ use Throwable;
 
 class BackupStatusCommand extends BaseModCommand
 {
-    protected $signature = 'backup:status {--json : Ausgabe als JSON}';
-    protected $description = 'Zeigt den aktuellen Backup-Status (DB, Media, Full) inkl. letzter Artefakte.';
+    protected $signature = 'backup:status {--json : Print as JSON}';
+    protected $description = 'Show the backup status (database, media, full) with the latest artifacts.';
 
     public function handle(): int
     {

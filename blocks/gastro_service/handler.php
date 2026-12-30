@@ -99,7 +99,7 @@ if (!function_exists('gastroServiceSanitizeItems')) {
  * @param mixed $linkType
  * @return array
  */
-function handleLinkType($request, $linkType)
+function handleLinkType_gastro_service($request, $linkType)
 {
     $sanitizedItems = gastroServiceSanitizeItems($request->input('gastro_items', []));
 
@@ -119,7 +119,7 @@ function handleLinkType($request, $linkType)
             'array',
             function ($attribute, $value, $fail) use ($sanitizedItems) {
                 if (count($sanitizedItems) === 0) {
-                    $fail('Please add at least one valid item with a title.');
+                    $fail(__('Please add at least one valid item with a title.'));
                 }
             },
         ],

@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Modules\Tiers\Helpers\SubscriptionHelper;
 use App\Services\Agency\AgencyHubQuotaManager;
+use App\Services\Exceptions\ActiveStripeSubscriptionException;
 use Modules\Tiers\Models\Tier;
 use Modules\Tiers\Services\SubscriptionManager;
 use Modules\Tiers\Services\TierResolver;
@@ -76,15 +77,20 @@ class SubscriptionUpdateCommand extends BaseModCommand
 
         if ($dryRun) {
             $expiresAt = $periodMonths ? SubscriptionHelper::getExpirationDateByPlanLength($periodMonths) : null;
-            $result = $quotaManager->applyTierTransition(
-                $user,
-                $tier,
-                $expiresAt,
-                $agencyHubSlots,
-                $preferredDeleteIds,
-                $strategy,
-                true
-            );
+            try {
+                $result = $quotaManager->applyTierTransition(
+                    $user,
+                    $tier,
+                    $expiresAt,
+                    $agencyHubSlots,
+                    $preferredDeleteIds,
+                    $strategy,
+                    true
+                );
+            } catch (ActiveStripeSubscriptionException $e) {
+                $this->error($e->getMessage());
+                return Command::FAILURE;
+            }
 
             $this->line('Dry-run: subscription:update');
             $this->line('Managed hubs: '.(int) Arr::get($result, 'used', 0).' -> target '.(int) Arr::get($result, 'target_managed_slots', Arr::get($result, 'target', 0)));
@@ -110,14 +116,19 @@ class SubscriptionUpdateCommand extends BaseModCommand
             return Command::SUCCESS;
         }
 
-        $manager->assignTier(
-            $user,
-            $tier,
-            $periodMonths,
-            $agencyHubSlots,
-            $preferredDeleteIds,
-            $strategy
-        );
+        try {
+            $manager->assignTier(
+                $user,
+                $tier,
+                $periodMonths,
+                $agencyHubSlots,
+                $preferredDeleteIds,
+                $strategy
+            );
+        } catch (ActiveStripeSubscriptionException $e) {
+            $this->error($e->getMessage());
+            return Command::FAILURE;
+        }
 
         $this->info("Abo für User #{$user->id} auf {$tier->slug} gesetzt.");
         return Command::SUCCESS;

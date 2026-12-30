@@ -15,8 +15,11 @@ class UserSubscription extends Model
         'stripe_subscription_id',
         'stripe_status',
         'cancel_at_period_end',
+        'cancel_at',
         'pending_tier_id',
         'pending_hub_slots_included',
+        'last_cancellation_notification_key',
+        'last_cancellation_reverted_notification_key',
         'hub_slots_included',
         'hub_slots_addon',
         'lifecycle_last_tier_id',
@@ -48,6 +51,7 @@ class UserSubscription extends Model
     ];
     protected $casts = [
         'cancel_at_period_end' => 'boolean',
+        'cancel_at' => 'datetime',
         'pending_tier_id' => 'integer',
         'pending_hub_slots_included' => 'integer',
         'hub_slots_included' => 'integer',
@@ -57,6 +61,14 @@ class UserSubscription extends Model
         'agency_over_quota_count' => 'integer',
         'hub_inventory_over_quota_count' => 'integer',
     ];
+
+    /**
+     * Stripe could not collect the latest payment.
+     */
+    public function hasOpenPayment(): bool
+    {
+        return in_array(strtolower(trim((string) $this->stripe_status)), ['past_due', 'unpaid', 'incomplete'], true);
+    }
 
     public function user(): BelongsTo
     {

@@ -2,9 +2,12 @@
 
 namespace App\Exceptions;
 
+use App\Services\Monitoring\ErrorAlertService;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Session\TokenMismatchException;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Throwable;
 
 class Handler extends ExceptionHandler
@@ -37,7 +40,7 @@ class Handler extends ExceptionHandler
     public function register()
     {
         $this->reportable(function (Throwable $e) {
-            //
+            app(ErrorAlertService::class)->notify($e);
         });
 
         $this->renderable(function (PostTooLargeException $e, $request) {
@@ -60,10 +63,25 @@ class Handler extends ExceptionHandler
             return back()->withErrors(['upload' => $message]);
         });
 
-        $this->renderable(function (\Exception $e) {
-            if ($e->getPrevious() instanceof TokenMismatchException) {
-                return redirect()->route('login');
+        $this->renderable(function (BadRequestHttpException $e, $request) {
+            if ($e->getPrevious() instanceof SuspiciousOperationException && !$request->expectsJson()) {
+                return response()->view('errors.unknown-domain', [], 400);
             }
+        });
+
+        $this->renderable(function (\Exception $e, $request) {
+            if (! $e->getPrevious() instanceof TokenMismatchException) {
+                return;
+            }
+
+            // A declaration needs no login. What was typed is not filled in again: another website could have sent it.
+            if ($request->routeIs('contract.*')) {
+                $form = in_array(route('contract.withdraw'), [$request->url(), url()->previous()], true) ? 'contract.withdraw' : 'contract.cancel';
+
+                return redirect()->route($form)->withErrors(['expired' => __('contract.expired')]);
+            }
+
+            return redirect()->route('login');
         });
     }
 }

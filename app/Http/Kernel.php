@@ -35,7 +35,7 @@ class Kernel extends HttpKernel
             \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
             \Illuminate\Session\Middleware\StartSession::class,
             \App\Http\Middleware\ResolveTenantContext::class,
-            // \Illuminate\Session\Middleware\AuthenticateSession::class,
+            \Illuminate\Session\Middleware\AuthenticateSession::class,
             \App\Http\Middleware\SetLocale::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
@@ -66,8 +66,9 @@ class Kernel extends HttpKernel
         'signed' => \Illuminate\Routing\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+        'plain.input' => \App\Http\Middleware\DropArrayInput::class,
+        'no.lists' => \App\Http\Middleware\RejectArrayInput::class,
         'link-id' => \App\Http\Middleware\LinkId::class,
-	    'admin' => \App\Http\Middleware\admin::class,
         'blocked' => \App\Http\Middleware\CheckBlockedUser::class,
         'max.users' => \App\Http\Middleware\MaxUsers::class,
         'subscription' => \Modules\Tiers\Http\Middleware\SubscriptionMiddleware::class,
@@ -77,5 +78,6 @@ class Kernel extends HttpKernel
         'internal-admin.request' => \App\Http\Middleware\EnsureInternalAdminRequest::class,
         'internal-partner-webhook.request' => \App\Http\Middleware\EnsureInternalPartnerWebhookRequest::class,
         'installer.request' => \App\Http\Middleware\EnsureInstallerRequest::class,
+        'maintenance' => \App\Http\Middleware\ShowMaintenancePage::class,
     ];
 }

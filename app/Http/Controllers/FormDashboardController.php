@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Agency\AgencyHubContext;
+use App\Services\Dashboard\DashboardNumbers;
 use App\Services\Forms\FormCatalog;
 use App\Services\Forms\FormsAccess;
 use App\Services\Forms\FormsClient;
@@ -21,6 +22,7 @@ class FormDashboardController extends Controller
         private readonly FormCatalog $catalog,
         private readonly FormsAccess $access,
         private readonly FormsClient $client,
+        private readonly DashboardNumbers $dashboardNumbers,
     ) {
     }
 
@@ -104,6 +106,7 @@ class FormDashboardController extends Controller
         abort_unless($this->catalog->exists($formKey), 404);
 
         $result = $this->client->deleteSubmission($publicId, $this->apiScope($actor, $hub, $formKey));
+        $this->dashboardNumbers->forgetMessages($actor);
         if (empty($result['ok'])) {
             return redirect()
                 ->route('forms.dashboard', ['form_key' => $formKey])
@@ -128,6 +131,7 @@ class FormDashboardController extends Controller
         abort_unless($this->catalog->exists($formKey), 404);
 
         $result = $this->client->markRead($publicId, $this->apiScope($actor, $hub, $formKey));
+        $this->dashboardNumbers->forgetMessages($actor);
         $message = empty($result['ok'])
             ? __('Submission could not be marked as read.')
             : __('Submission marked as read.');
@@ -154,6 +158,7 @@ class FormDashboardController extends Controller
         abort_unless($this->catalog->exists($formKey), 404);
 
         $result = $this->client->markAllRead($this->apiScope($actor, $hub, $formKey));
+        $this->dashboardNumbers->forgetMessages($actor);
         $updated = (int) ($result['updated'] ?? 0);
         $message = empty($result['ok'])
             ? __('Submissions could not be marked as read.')
@@ -185,23 +190,33 @@ class FormDashboardController extends Controller
 
         return response()->streamDownload(static function () use ($rows): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['created_at', 'status', 'name', 'email', 'subject', 'message']);
+            fputcsv($out, [__('Received'), __('Status'), __('Name'), __('Email'), __('Subject'), __('Message')], escape: '');
             foreach ($rows as $row) {
                 $payload = is_array($row['payload'] ?? null) ? $row['payload'] : [];
                 fputcsv($out, [
-                    $row['created_at'] ?? '',
-                    $row['status'] ?? '',
-                    $payload['name'] ?? '',
-                    $payload['email'] ?? '',
-                    $payload['subject'] ?? '',
-                    $payload['message'] ?? '',
-                ]);
+                    empty($row['created_at']) ? '' : displayDateTime(Carbon::parse($row['created_at'], 'UTC')),
+                    ($row['status'] ?? '') === 'new' ? __('New') : __('Read'),
+                    self::csvText($payload['name'] ?? ''),
+                    self::csvText($payload['email'] ?? ''),
+                    self::csvText($payload['subject'] ?? ''),
+                    self::csvText($payload['message'] ?? ''),
+                ], escape: '');
             }
             fclose($out);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Cache-Control' => 'no-store, private',
         ]);
+    }
+
+    /**
+     * Excel and others run a cell that starts like a formula. The apostrophe turns it into text. A German Excel splits
+     * at semicolons and does not see the quotes of a file with commas, so there a cell also starts after a semicolon
+     * or a line break.
+     */
+    private static function csvText(mixed $value): string
+    {
+        return (string) preg_replace('/^(?=[=+\-@\t\r\n])|(?<=[;\r\n])(?=[=+\-@\t])/', "'", (string) $value);
     }
 
     private function activeHub(User $actor, Request $request): ?User

@@ -9,7 +9,7 @@ html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
   overflow-x: hidden; overflow-x: clip;
-  background-color: #E8DED4;
+  background-color: #f8f1e7;
   overscroll-behavior-x: none;
 }
 
@@ -17,7 +17,7 @@ html::before {
   content: ""; position: fixed;
   top: -220px; right: 0; bottom: -220px; left: 0;
   pointer-events: none; z-index: -3;
-  background: #E8DED4;
+  background: #f8f1e7;
   -webkit-transform: translateZ(0); transform: translateZ(0);
   will-change: transform;
 }
@@ -40,8 +40,8 @@ a, a:hover, a:focus, a:active { color: var(--accentColor); text-decoration: none
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
   body::before {
-    content: ""; position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
+    content: ""; position: fixed;
+    top: -120px; right: 0; bottom: -120px; left: 0;
     pointer-events: none; z-index: -1;
     background: radial-gradient(120% 80% at 20% 110%, oklch(0.86 0.06 60) 0%, transparent 60%),
     radial-gradient(90% 70% at 110% 20%, oklch(0.90 0.05 35) 0%, transparent 55%),

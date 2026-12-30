@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 class BackupCreateCommand extends BaseModCommand
 {
     protected $signature = 'backup:create {--disk= : Target disk (defaults to backup.automation.db.disk config)} {--path=}';
-    protected $description = 'Datenbank-Backup erstellen.';
+    protected $description = 'Create a database backup.';
 
     public function handle(): int
     {
@@ -48,7 +48,7 @@ class BackupCreateCommand extends BaseModCommand
                 }
                 $sourcePath = Storage::disk($disk)->path($latest);
                 copy($sourcePath, $target.'/'.basename($latest));
-                $this->info('Backup zusätzlich kopiert nach: '.$target.'/'.basename($latest));
+                $this->info('Backup also copied to: '.$target.'/'.basename($latest));
             }
         }
 

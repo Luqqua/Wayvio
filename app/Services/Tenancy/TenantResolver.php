@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Schema;
 
 class TenantResolver
 {
+    public const REASON_HUB_UNAVAILABLE = 'requested_hub_unavailable';
+
     public function __construct(
         private readonly AgencyHubContext $agencyContext,
     ) {
@@ -69,6 +71,8 @@ class TenantResolver
                 $request,
             );
         }
+
+        $this->denyChangeForUnavailableHub($request, $actorUserId, $activeResourceUserId);
 
         $managedOwnerId = $this->managedOwnerIdForUser($actorUserId);
         $isManagedActor = $managedOwnerId !== null && $managedOwnerId !== $actorUserId;
@@ -281,6 +285,33 @@ class TenantResolver
             ->filter(static fn (int $value): bool => $value > 0)
             ->values()
             ->all();
+    }
+
+    /**
+     * A form names the hub its page showed. If that hub can no longer be edited, the change must not end up in
+     * the hub that is selected instead.
+     *
+     * @throws TenantResolutionException
+     */
+    private function denyChangeForUnavailableHub(Request $request, int $actorUserId, int $activeResourceUserId): void
+    {
+        if ($request->isMethodSafe() || !$request->query->has('page_id')) {
+            return;
+        }
+
+        $requestedPageId = $request->query('page_id');
+        if (is_scalar($requestedPageId) && (int) $requestedPageId === $activeResourceUserId) {
+            return;
+        }
+
+        throw $this->failure(
+            TenantResolutionException::forbidden(self::REASON_HUB_UNAVAILABLE, [
+                'actor_user_id' => $actorUserId,
+                'active_resource_user_id' => $activeResourceUserId,
+                'requested_page_id' => is_scalar($requestedPageId) ? (int) $requestedPageId : null,
+            ]),
+            $request,
+        );
     }
 
     private function agencyTableUsable(): bool

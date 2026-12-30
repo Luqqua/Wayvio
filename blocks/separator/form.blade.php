@@ -1,1 +1,1 @@
-<p class="text-muted small mb-0">Keine Einstellungen. Einfach speichern und einsetzen.</p>
+<p class="text-muted">{{ __('messages.common.no_settings') }}</p>

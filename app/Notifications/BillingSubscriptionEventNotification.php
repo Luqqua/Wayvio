@@ -2,6 +2,10 @@
 
 namespace App\Notifications;
 
+use App\Services\Contract\ContractDeclaration;
+use App\Services\Contract\ContractDeclarations;
+use App\Services\Contract\ContractMail;
+use App\Services\Contract\PlanOffer;
 use App\Support\EmailLocaleResolver;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -24,9 +28,26 @@ class BillingSubscriptionEventNotification extends Notification
 
     public function toMail($notifiable): MailMessage
     {
+        return match ($this->templateKey) {
+            'subscription_started' => (new ContractMail($this->payload))->confirmation(isUpgrade: false),
+            'plan_upgraded_now' => (new ContractMail($this->payload))->confirmation(isUpgrade: true),
+            'withdrawal_received' => (new ContractMail($this->payload))->receipt(ContractDeclaration::WITHDRAWAL),
+            'withdrawal_received_support' => (new ContractMail($this->payload))->withdrawalForSupport(),
+            'termination_received' => (new ContractMail($this->payload))->receipt(ContractDeclaration::TERMINATION),
+            'termination_received_support' => (new ContractMail($this->payload))->terminationForSupport(),
+            'contract_missing' => (new ContractMail($this->payload))->missing(),
+            ContractDeclarations::UNASSIGNED => (new ContractMail($this->payload))->unassignedForSupport(),
+            ContractDeclarations::INDIVIDUAL => (new ContractMail($this->payload))->individualForSupport(),
+            ContractDeclarations::REMINDER => (new ContractMail($this->payload))->reminder(),
+            default => $this->eventMail(),
+        };
+    }
+
+    private function eventMail(): MailMessage
+    {
         $isGerman = $this->isGerman();
         $dashboardUrl = url('/dashboard/subscription');
-        $supportEmail = (string) config('billing.notifications.support_email', 'support@wayvio.com');
+        $supportEmail = (string) config('billing.notifications.support_email') ?: 'support@wayvio.de';
 
         $userName = $this->stringValue('user_name');
         $planName = $this->stringValue('plan_name', $isGerman ? 'dein Plan' : 'your plan');
@@ -43,6 +64,18 @@ class BillingSubscriptionEventNotification extends Notification
         $pendingDeletionGraceDays = max(1, (int) config('billing.lifecycle.pending_deletion_grace_days', 1));
         $billingRetentionYears = max(1, (int) ($this->payload['billing_retention_years'] ?? config('billing.lifecycle.billing_retention_years', 10)));
 
+        $endsOn = $this->formatDate('ends_at', $isGerman);
+
+        // On Free only the subscription at Stripe is left, with an open payment. There is no plan to name or to use.
+        $hasPlan = $this->stringValue('plan_slug') !== 'free';
+        $subscription = $isGerman
+            ? ($hasPlan ? "Dein {$planName}-Abo" : 'Dein Abo')
+            : ($hasPlan ? "Your {$planName} subscription" : 'Your subscription');
+
+        $paymentReason = $isGerman
+            ? 'Wir konnten deine letzte Zahlung nicht abbuchen.'
+            : 'We could not collect your latest payment.';
+
         $mail = (new MailMessage)
             ->greeting($isGerman
                 ? ('Hallo' . ($userName !== '' ? ' ' . $userName : '') . ',')
@@ -50,12 +83,25 @@ class BillingSubscriptionEventNotification extends Notification
 
         switch ($this->templateKey) {
             case 'plan_downgrade_scheduled':
-                $mail->subject($isGerman ? 'Dein Plan ändert sich bald' : 'Your plan change is scheduled')
-                    ->line($isGerman
-                        ? "Dein Plan wechselt von {$planName} zu {$pendingPlanName}."
-                        : "Your plan will change from {$planName} to {$pendingPlanName}.");
+                $hubCount = (int) ($this->payload['pending_hub_count'] ?? 0);
+                if ($hubCount > 0 && $this->stringValue('plan_slug') === $this->stringValue('pending_plan_slug')) {
+                    $mail->subject($isGerman ? 'Deine Hub-Anzahl ändert sich bald' : 'Your number of hubs will change')
+                        ->line($isGerman
+                            ? "Dein {$planName}-Abo umfasst künftig {$hubCount} Hubs statt {$this->stringValue('hub_count')}."
+                            : "Your {$planName} subscription will include {$hubCount} hubs instead of {$this->stringValue('hub_count')}.");
+                } else {
+                    $mail->subject($isGerman ? 'Dein Plan ändert sich bald' : 'Your plan change is scheduled')
+                        ->line($isGerman
+                            ? "Dein Plan wechselt von {$planName} zu {$pendingPlanName}."
+                            : "Your plan will change from {$planName} to {$pendingPlanName}.");
+                }
                 if ($effectiveAt) {
                     $mail->line($isGerman ? "Geplantes Datum: {$effectiveAt}." : "Scheduled date: {$effectiveAt}.");
+                }
+                if ($endsOn) {
+                    $mail->line($isGerman
+                        ? "Deine Kündigung bleibt bestehen: Dein Vertrag endet am {$endsOn}."
+                        : "Your cancellation stays in place: your contract ends on {$endsOn}.");
                 }
                 $mail->line($isGerman
                     ? 'Du kannst vor dem Termin jederzeit wieder upgraden.'
@@ -69,8 +115,8 @@ class BillingSubscriptionEventNotification extends Notification
                         ? "Dein Plan wurde von {$previousPlanName} auf {$planName} geändert."
                         : "Your plan was changed from {$previousPlanName} to {$planName}.");
                 $mail->line($isGerman
-                    ? "Die eingeschränkten Ressourcen bleiben noch {$retentionDays} Tage gesperrt und werden danach in die {$pendingDeletionGraceDays}-Tage-Löschfrist verschoben."
-                    : "Restricted resources remain suspended for {$retentionDays} days and then move into the {$pendingDeletionGraceDays}-day deletion grace window.")
+                    ? "Was {$planName} nicht enthält, ist jetzt gesperrt und wird frühestens nach {$retentionDays} Tagen gelöscht. Vorher schreiben wir dir."
+                    : "Anything {$planName} does not include is now locked and will be deleted after {$retentionDays} days at the earliest. We will write to you before that.")
                     ->action($isGerman ? 'Jetzt upgraden' : 'Upgrade now', $this->actionUrl('upgrade_url', $dashboardUrl));
                 break;
 
@@ -164,9 +210,7 @@ class BillingSubscriptionEventNotification extends Notification
                 $mail->subject($isGerman
                     ? 'Zahlung fehlgeschlagen: Bitte Zahlungsmethode aktualisieren'
                     : 'Payment failed: please update your payment method')
-                    ->line($isGerman
-                        ? 'Wir konnten deine letzte Zahlung nicht abbuchen.'
-                        : 'We could not collect your latest payment.')
+                    ->line($paymentReason)
                     ->line($isGerman
                         ? 'Bitte aktualisiere jetzt deine Zahlungsmethode, um Einschränkungen zu vermeiden.'
                         : 'Please update your payment method now to avoid restrictions.')
@@ -175,6 +219,7 @@ class BillingSubscriptionEventNotification extends Notification
 
             case 'account_suspended_warning':
                 $mail->subject($isGerman ? 'Dein Account wurde eingeschränkt' : 'Your account is now restricted')
+                    ->line($paymentReason)
                     ->line($isGerman
                         ? 'Öffentliche Hubs und Domains wurden vorübergehend deaktiviert.'
                         : 'Public hubs and domains were temporarily suspended.');
@@ -204,6 +249,7 @@ class BillingSubscriptionEventNotification extends Notification
                 $mail->subject($isGerman
                     ? "Dein Tarif wurde auf {$targetPlanName} umgestellt"
                     : "Your plan was downgraded to {$targetPlanName}")
+                    ->line($paymentReason)
                     ->line($isGerman
                         ? 'Dein Account bleibt bestehen. Kostenpflichtige Funktionen wurden eingeschränkt.'
                         : 'Your account remains active. Paid features were restricted.');
@@ -252,35 +298,40 @@ class BillingSubscriptionEventNotification extends Notification
             case 'account_reactivated_confirmation':
                 $mail->subject($isGerman ? 'Dein Account wurde reaktiviert' : 'Your account has been reactivated')
                     ->line($isGerman
-                        ? 'Zahlung erfolgreich. Account, Hubs und Domains wurden wieder freigeschaltet.'
-                        : 'Payment successful. Account, hubs, and domains were reactivated.')
-                    ->action($isGerman ? 'Abo anzeigen' : 'View subscription', $dashboardUrl);
-                break;
-
-            case 'subscription_started':
-                $mail->subject($isGerman ? 'Dein Abo ist aktiv' : 'Your subscription is active')
-                    ->line($isGerman ? "Dein {$planName}-Abo ist jetzt aktiv." : "Your {$planName} subscription is now active.");
-                if ($effectiveAt) {
-                    $mail->line($isGerman ? "Aktueller Zeitraum bis {$effectiveAt}." : "Current period until {$effectiveAt}.");
+                        ? 'Zahlung erfolgreich. Dein Account und deine Hubs sind wieder freigeschaltet.'
+                        : 'Payment successful. Your account and your hubs are active again.');
+                if (!empty($this->payload['domains_waiting'])) {
+                    $mail->line($isGerman
+                        ? 'Deine eigene Domain wird gerade neu geprüft. Das dauert meist nur einige Minuten. Bis dahin ist deine Seite unter ihrer Wayvio-Adresse erreichbar.'
+                        : 'Your own domain is being checked again. This usually takes only a few minutes. Until then, your page is available at its Wayvio address.');
                 }
-                $mail->action($isGerman ? 'Abo verwalten' : 'Manage subscription', $dashboardUrl);
-                break;
-
-            case 'plan_upgraded_now':
-                $mail->subject($isGerman ? 'Dein Upgrade ist aktiv' : 'Your upgrade is active')
-                    ->line($isGerman
-                        ? "Dein Plan wurde von {$previousPlanName} auf {$planName} geändert."
-                        : "Your plan changed from {$previousPlanName} to {$planName}.")
-                    ->action($isGerman ? 'Abo ansehen' : 'View subscription', $dashboardUrl);
+                $mail->action($isGerman ? 'Abo anzeigen' : 'View subscription', $dashboardUrl);
                 break;
 
             case 'cancellation_scheduled':
                 $mail->subject($isGerman ? 'Deine Kündigung ist geplant' : 'Your cancellation is scheduled')
-                    ->line($isGerman
-                        ? 'Deine Kündigung ist zum Ende des Abrechnungszeitraums geplant.'
-                        : 'Your cancellation is scheduled for the end of the billing period.');
+                    ->line($isGerman ? "{$subscription} ist gekündigt." : "{$subscription} is cancelled.");
                 if ($effectiveAt) {
-                    $mail->line($isGerman ? "Aktiv bis {$effectiveAt}." : "Access remains active until {$effectiveAt}.");
+                    $mail->line(($isGerman ? "Es endet am {$effectiveAt}." : "It ends on {$effectiveAt}.")
+                        . ($hasPlan ? ($isGerman ? ' Bis dahin kannst du alles weiter nutzen.' : ' Until then, you can keep using everything.') : ''));
+                }
+                if ($hasPlan) {
+                    $mail->action(__('contract.termination.take_back', [], $isGerman ? 'de' : 'en'), $this->actionUrl('take_back_url', $dashboardUrl));
+                } else {
+                    $mail->action($isGerman ? 'Abo ansehen' : 'View subscription', $dashboardUrl);
+                }
+                break;
+
+            case 'cancellation_reverted':
+                $mail->subject($isGerman ? 'Deine Kündigung wurde zurückgenommen' : 'Your cancellation was withdrawn')
+                    ->line($isGerman
+                        ? "{$subscription} läuft ohne Enddatum weiter. Es verlängert sich jeden Monat um einen Monat, bis du wieder kündigst."
+                        : "{$subscription} continues without an end date. It renews every month for one more month until you cancel again.");
+                if ($nextCharge = $this->nextCharge($isGerman ? 'de' : 'en')) {
+                    $mail->line($nextCharge);
+                }
+                if ($replacedEnd = $this->formatDate('replaced_ends_at', $isGerman)) {
+                    $mail->line(__('contract.take_back.done.replaced_end', ['date' => $replacedEnd], $isGerman ? 'de' : 'en'));
                 }
                 $mail->action($isGerman ? 'Abo verwalten' : 'Manage subscription', $dashboardUrl);
                 break;
@@ -288,17 +339,29 @@ class BillingSubscriptionEventNotification extends Notification
             case 'subscription_renewed':
                 $mail->subject($isGerman ? 'Dein Abo wurde verlängert' : 'Your subscription has been renewed')
                     ->line($isGerman ? "Dein {$planName}-Abo wurde erfolgreich verlängert." : "Your {$planName} subscription renewed successfully.");
-                if ($effectiveAt) {
+                $isLastMonth = $endsOn !== null && $endsOn === $this->formatDate('current_period_end', $isGerman);
+                if ($effectiveAt && ! $isLastMonth) {
                     $mail->line($isGerman ? "Nächste Verlängerung: {$effectiveAt}." : "Next renewal: {$effectiveAt}.");
+                }
+                if ($endsOn) {
+                    $mail->line(($isGerman ? "Dein Vertrag ist gekündigt und endet am {$endsOn}." : "Your contract is cancelled and ends on {$endsOn}.")
+                        . ($isLastMonth ? ($isGerman ? ' Es wird nichts mehr abgebucht.' : ' Nothing more will be charged.') : ''));
                 }
                 $mail->action($isGerman ? 'Abo ansehen' : 'View billing', $dashboardUrl);
                 break;
 
             case 'subscription_ended_downgraded_to_free':
+                // An open payment has already put the account on Free.
+                $wasOnFree = $this->stringValue('previous_plan_slug', 'free') === 'free';
                 $mail->subject($isGerman ? 'Dein Abo wurde beendet' : 'Your subscription ended')
-                    ->line($isGerman
-                        ? "Dein {$previousPlanName}-Abo wurde beendet und auf Free gesetzt."
-                        : "Your {$previousPlanName} subscription ended and has been moved to the Free plan.")
+                    ->line(match (true) {
+                        $wasOnFree => $isGerman
+                            ? 'Dein Abo wurde beendet. Dein Konto läuft kostenlos auf Free weiter.'
+                            : 'Your subscription ended. Your account continues on the Free plan at no cost.',
+                        default => $isGerman
+                            ? "Dein {$previousPlanName}-Abo wurde beendet und auf Free gesetzt."
+                            : "Your {$previousPlanName} subscription ended and has been moved to the Free plan.",
+                    })
                     ->action($isGerman ? 'Abo ansehen' : 'View subscription', $dashboardUrl);
                 break;
 
@@ -309,11 +372,11 @@ class BillingSubscriptionEventNotification extends Notification
                 break;
         }
 
-        if (trim($supportEmail) !== '') {
-            $mail->line($isGerman ? "Support: {$supportEmail}" : "Support: {$supportEmail}");
+        if ($number = $this->stringValue('customer_number')) {
+            $mail->line(($isGerman ? 'Kundennummer' : 'Customer number') . ": {$number}");
         }
 
-        return $mail;
+        return $mail->line("Support: {$supportEmail}");
     }
 
     private function actionUrl(string $payloadKey, string $fallback): string
@@ -349,6 +412,30 @@ class BillingSubscriptionEventNotification extends Notification
         return $trimmed !== '' ? $trimmed : $fallback;
     }
 
+    /**
+     * The next charge after a cancellation was taken back. A smaller plan that is booked for then counts already.
+     */
+    private function nextCharge(string $locale): ?string
+    {
+        $date = $this->formatDate('current_period_end', $locale === 'de');
+        $slug = $this->stringValue('pending_plan_slug', $this->stringValue('plan_slug'));
+        if ($date === null || in_array($slug, ['', 'free'], true)) {
+            return null;
+        }
+
+        return __('contract.take_back.next_charge', [
+            'date' => $date,
+            'price' => displayPrice(PlanOffer::monthlyCents($slug, (int) ($this->payload['pending_hub_count'] ?? $this->payload['hub_count'] ?? 0)), locale: $locale),
+        ], $locale);
+    }
+
+    private function formatDate(string $key, bool $isGerman): ?string
+    {
+        $value = $this->stringValue($key);
+
+        return $value === '' ? null : displayDate(Carbon::parse($value), $isGerman ? 'de' : 'en');
+    }
+
     private function formatDateTime(mixed $value, bool $isGerman): ?string
     {
         if ($value === null || $value === '') {
@@ -356,11 +443,7 @@ class BillingSubscriptionEventNotification extends Notification
         }
 
         try {
-            $date = Carbon::parse($value);
-
-            return $isGerman
-                ? $date->format('d.m.Y H:i') . ' ' . config('app.timezone')
-                : $date->format('M j, Y H:i') . ' ' . config('app.timezone');
+            return displayDateTime(Carbon::parse($value), $isGerman ? 'de' : 'en');
         } catch (\Throwable) {
             return null;
         }

@@ -1,9 +1,15 @@
 @extends('wayvio.layout')
 
+@php
+    $hubAppearance = hubAppearance($userinfo->id, $userinfo->theme ?? null);
+    $hubPageClass = 'is-legal';
+@endphp
+
 @section('content')
     @push('wayvio-head')
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex,follow">
         <title>{{ $privacy_title }} - {{ $userinfo->name }}</title>
         @include('wayvio.modules.favicon')
         @include('wayvio.modules.assets')
@@ -94,185 +100,58 @@
             if ($currentSection !== null) {
                 $privacySections[] = $currentSection;
             }
+
+            $domainResolver = app(\App\Services\Domains\DomainUrlResolver::class);
+            $profileOwner = $domainResolver->ownerForPageUser($userinfo);
+            $profileUrl = $domainResolver->profileUrlForEditor($profileOwner, $userinfo);
         @endphp
 
-        <div class="privacy-shell">
-            <h1 class="privacy-title">{{ $privacy_title }}</h1>
+        <a class="hub-back" href="{{ $profileUrl }}">{{ __('messages.imprint.back_to_page') }}</a>
+        <main class="hub-sheet is-prose">
+            <h1>{{ $privacy_title }}</h1>
 
-            @if(!empty($privacySections))
-                @foreach($privacySections as $section)
-                    <h2 class="privacy-section-title">{{ $section['heading'] }}</h2>
-                    @foreach($section['blocks'] as $block)
-                        @if($block['type'] === 'p')
-                            <p class="privacy-body">{!! implode('<br>', array_map('e', $block['lines'])) !!}</p>
-                        @elseif($block['type'] === 'ul')
-                            <ul class="privacy-list">
-                                @foreach($block['items'] as $item)
-                                    <li>{{ $item }}</li>
-                                @endforeach
-                            </ul>
-                        @elseif($block['type'] === 'table')
-                            <div class="privacy-table-wrap">
-                                <table class="privacy-table">
-                                    <thead>
+            @forelse($privacySections as $section)
+            <section>
+                <h2>{{ $section['heading'] }}</h2>
+                @foreach($section['blocks'] as $block)
+                    @if($block['type'] === 'p')
+                        <p>{!! implode('<br>', array_map('e', $block['lines'])) !!}</p>
+                    @elseif($block['type'] === 'ul')
+                        <ul>
+                            @foreach($block['items'] as $item)
+                                <li>{{ $item }}</li>
+                            @endforeach
+                        </ul>
+                    @elseif($block['type'] === 'table')
+                        <div class="hub-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        @foreach($block['rows'][0] as $cell)
+                                            <th scope="col">{{ $cell }}</th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach(array_slice($block['rows'], 1) as $row)
                                         <tr>
-                                            @foreach($block['rows'][0] as $cell)
-                                                <th>{{ $cell }}</th>
+                                            @foreach($row as $cell)
+                                                <td>{{ $cell }}</td>
                                             @endforeach
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach(array_slice($block['rows'], 1) as $row)
-                                            <tr>
-                                                @foreach($row as $cell)
-                                                    <td>{{ $cell }}</td>
-                                                @endforeach
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-                    @endforeach
-                    @if(!$loop->last)
-                        <hr class="privacy-divider">
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
                     @endif
                 @endforeach
-            @else
-                <div class="privacy-body">{!! nl2br(e($rawText)) !!}</div>
-            @endif
-
-            @php
-                $domainResolver = app(\App\Services\Domains\DomainUrlResolver::class);
-                $profileOwner = $domainResolver->ownerForPageUser($userinfo);
-                $profileUrl = $domainResolver->profileUrlForEditor($profileOwner, $userinfo);
-            @endphp
-            <a class="privacy-back" href="{{ $profileUrl }}">{{ __('messages.imprint.back_to_page') }}</a>
-        </div>
-
-        <style>
-            .privacy-shell {
-                max-width: 640px;
-                margin: 40px auto;
-                padding: 2rem;
-                background: #ffffff;
-                border-radius: 16px;
-                box-shadow: 0 2px 20px rgba(0, 0, 0, 0.10);
-                box-sizing: border-box;
-                text-align: left;
-            }
-
-            .privacy-title {
-                color: #111827;
-                font-size: 1.5rem;
-                font-weight: 700;
-                margin: 0 0 2rem;
-            }
-
-            .privacy-section-title {
-                color: #111827;
-                font-size: 1rem;
-                font-weight: 600;
-                margin: 0 0 0.75rem;
-            }
-
-            .privacy-body {
-                color: #111827;
-                font-size: 0.9375rem;
-                line-height: 1.65;
-                font-weight: 400;
-                word-break: break-word;
-                margin: 0 0 0.75rem;
-            }
-
-            .privacy-body:last-child {
-                margin-bottom: 0;
-            }
-
-            .privacy-list {
-                color: #111827;
-                font-size: 0.9375rem;
-                line-height: 1.6;
-                padding-left: 1.25rem;
-                margin: 0 0 0.75rem;
-                list-style: disc;
-            }
-
-            .privacy-list:last-child {
-                margin-bottom: 0;
-            }
-
-            .privacy-divider {
-                border: 0;
-                border-top: 1px solid #e5e7eb;
-                margin: 1.5rem 0;
-            }
-
-            .privacy-table-wrap {
-                overflow-x: auto;
-                margin: 0 0 0.75rem;
-                border-radius: 8px;
-                border: 1px solid #e5e7eb;
-            }
-
-            .privacy-table {
-                width: 100%;
-                border-collapse: collapse;
-                font-size: 0.875rem;
-                color: #111827;
-                line-height: 1.5;
-            }
-
-            .privacy-table th,
-            .privacy-table td {
-                padding: 0.5rem 0.75rem;
-                text-align: left;
-                border-bottom: 1px solid #e5e7eb;
-                vertical-align: top;
-            }
-
-            .privacy-table th {
-                background: #f9fafb;
-                font-weight: 600;
-                white-space: nowrap;
-            }
-
-            .privacy-table tbody tr:last-child td {
-                border-bottom: 0;
-            }
-
-            .privacy-table tbody tr:hover {
-                background: #f9fafb;
-            }
-
-            .privacy-back {
-                display: inline-block;
-                margin-top: 2rem;
-                padding: 0;
-                border: 0;
-                color: #6b7280;
-                text-decoration: none;
-                font-size: 0.875rem;
-                line-height: 1.5;
-            }
-
-            .privacy-back:hover {
-                text-decoration: underline;
-            }
-
-            .privacy-back:focus {
-                outline: 2px solid rgba(0, 0, 0, 0.35);
-                outline-offset: 2px;
-            }
-
-            @media (max-width: 640px) {
-                .privacy-shell {
-                    margin: 24px 16px;
-                    padding: 1.25rem 1rem;
-                    border-radius: 12px;
-                }
-            }
-        </style>
+            </section>
+            @empty
+            <section>
+                <p>{!! nl2br(e($rawText)) !!}</p>
+            </section>
+            @endforelse
+        </main>
 
         @include('wayvio.modules.footer', ['info' => $information->first()])
     @endpush

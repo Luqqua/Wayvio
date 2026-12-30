@@ -151,164 +151,70 @@
     ];
 @endphp
 
-<div id="opening-hours-editor" class="p-3 rounded border bg-white">
-    <input type="hidden" name="opening_hours[locale]" value="{{ $openingHoursConfig['locale'] }}">
+<input type="hidden" name="opening_hours[locale]" value="{{ $openingHoursConfig['locale'] }}">
 
-    <label for="opening-hours-title" class="form-label">{{ __('messages.opening_hours.editor.internal_title') }}</label>
-    <input
-        id="opening-hours-title"
-        type="text"
-        name="title"
-        class="form-control"
-        maxlength="120"
-        value="{{ $blockTitle }}"
-        placeholder="{{ __('messages.opening_hours.editor.internal_title_placeholder') }}"
-    />
-    <small class="text-muted d-block mt-1 mb-3">{{ __('messages.opening_hours.editor.internal_title_hint') }}</small>
+<x-field :label="__('messages.opening_hours.editor.internal_title')" for="opening-hours-title" :hint="__('messages.opening_hours.editor.internal_title_hint')">
+    <input type="text" id="opening-hours-title" name="title" class="form-control" maxlength="120" value="{{ $blockTitle }}" placeholder="{{ __('messages.opening_hours.editor.internal_title_placeholder') }}" aria-describedby="opening-hours-title-hint">
+</x-field>
 
-    <div class="row g-3 mb-3">
-        <div class="col-12">
-            <div class="opening-hours-inline-toggle mt-1">
-                <input type="hidden" name="opening_hours[group_days]" value="0">
-                <input
-                    id="opening-hours-group-days"
-                    type="checkbox"
-                    class="opening-hours-inline-toggle__input"
-                    name="opening_hours[group_days]"
-                    value="1"
-                    @checked($openingHoursConfig['group_days'])
-                >
-                <label class="opening-hours-inline-toggle__label mb-0" for="opening-hours-group-days">{{ __('messages.opening_hours.editor.group_days') }}</label>
-            </div>
-        </div>
+<div class="form-check">
+    <input type="hidden" name="opening_hours[group_days]" value="0">
+    <input type="checkbox" class="form-check-input" id="opening-hours-group-days" name="opening_hours[group_days]" value="1" @checked($openingHoursConfig['group_days'])>
+    <label class="form-check-label" for="opening-hours-group-days">{{ __('messages.opening_hours.editor.group_days') }}</label>
+</div>
+
+<x-block-style-select id="opening-hours-preset" name="opening_hours[preset]" :value="$openingHoursConfig['preset']" :label="__('messages.common.visual_style')" :hint="__('messages.common.visual_style_hint')" />
+
+<section class="wv-repeat" id="opening-hours-days">
+    <div class="wv-repeat-head">
+        <h3>{{ __('messages.opening_hours.editor.days_heading') }}</h3>
     </div>
-
-    <div class="row g-3 mb-3">
-        <div class="col-md-8">
-            <label for="opening-hours-preset" class="form-label">{{ __('messages.opening_hours.editor.visual_style') }}</label>
-            <select id="opening-hours-preset" name="opening_hours[preset]" class="form-control">
-                <option value="clean" @selected($openingHoursConfig['preset'] === 'clean')>Clean</option>
-                <option value="glass" @selected($openingHoursConfig['preset'] === 'glass')>Glass</option>
-                <option value="bold" @selected($openingHoursConfig['preset'] === 'bold')>Bold</option>
-            </select>
-            <small class="text-muted d-block mt-1">{{ __('messages.opening_hours.editor.visual_style_hint') }}</small>
-        </div>
-    </div>
-
-    <h6 class="mb-3">{{ __('messages.opening_hours.editor.days_heading') }}</h6>
 
     @foreach($dayOrder as $dayKey)
         @php
             $dayData = $openingHoursConfig['days'][$dayKey];
-            $slotOne = $dayData['slot_one'];
-            $slotTwo = $dayData['slot_two'];
             $slotTwoVisible = $dayData['slot_two_active'];
-            $dayRowClasses = 'border rounded p-3 mb-3 opening-hours-day-row';
-            if (!$dayData['open']) {
-                $dayRowClasses .= ' opening-hours-day-row--closed';
-            }
+            $slots = [
+                ['values' => $dayData['slot_one'], 'placeholders' => ['09:00', '18:00'], 'visible' => true],
+                ['values' => $dayData['slot_two'], 'placeholders' => ['14:00', '18:00'], 'visible' => $slotTwoVisible],
+            ];
         @endphp
 
-        <div class="{{ $dayRowClasses }}" data-day-row>
-            <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 8px 12px;">
-                <div>
-                    <strong>{{ $dayLabels[$dayKey] }}</strong>
-                </div>
+        <div class="wv-day" data-day-row role="group" aria-labelledby="opening-hours-day-{{ $dayKey }}">
+            <strong id="opening-hours-day-{{ $dayKey }}">{{ $dayLabels[$dayKey] }}</strong>
 
-                <div class="custom-control custom-switch">
-                    <input type="hidden" name="opening_hours[days][{{ $dayKey }}][open]" value="0">
-                    <input
-                        id="opening-hours-open-{{ $dayKey }}"
-                        type="checkbox"
-                        class="custom-control-input"
-                        name="opening_hours[days][{{ $dayKey }}][open]"
-                        value="1"
-                        data-open-toggle
-                        @checked($dayData['open'])
-                    >
-                    <label class="custom-control-label" for="opening-hours-open-{{ $dayKey }}">
-                        {{ $dayData['open'] ? __('messages.opening_hours.editor.open') : __('messages.opening_hours.editor.closed') }}
-                    </label>
-                </div>
+            <div class="form-check form-switch">
+                <input type="hidden" name="opening_hours[days][{{ $dayKey }}][open]" value="0">
+                <input type="checkbox" role="switch" class="form-check-input" id="opening-hours-open-{{ $dayKey }}" name="opening_hours[days][{{ $dayKey }}][open]" value="1" data-open-toggle aria-describedby="opening-hours-day-{{ $dayKey }}" @checked($dayData['open'])>
+                <label class="form-check-label" for="opening-hours-open-{{ $dayKey }}">{{ $dayData['open'] ? __('messages.opening_hours.editor.open') : __('messages.opening_hours.editor.closed') }}</label>
             </div>
 
-            <div class="mt-3" data-day-settings @if(!$dayData['open']) style="display:none" @endif>
-                <div data-slot-section>
-                    <div class="row g-2 align-items-end mb-2" data-slot-row="0">
-                        <div class="col-6">
-                            <label class="form-label" for="opening-hours-{{ $dayKey }}-slot-0-from">{{ __('messages.opening_hours.editor.from') }}</label>
+            <div class="wv-day-slots" data-day-settings @if(!$dayData['open']) hidden @endif>
+                @foreach($slots as $slotIndex => $slot)
+                    <div class="wv-day-slot" data-slot-row="{{ $slotIndex }}" @if(!$slot['visible']) hidden @endif>
+                        @foreach(['from', 'to'] as $edgeIndex => $edge)
+                            @if($edge === 'to')<span aria-hidden="true">–</span>@endif
+                            <label class="visually-hidden" for="opening-hours-{{ $dayKey }}-slot-{{ $slotIndex }}-{{ $edge }}">{{ __('messages.opening_hours.editor.' . $edge) }}</label>
                             <input
-                                id="opening-hours-{{ $dayKey }}-slot-0-from"
+                                id="opening-hours-{{ $dayKey }}-slot-{{ $slotIndex }}-{{ $edge }}"
                                 type="text"
                                 class="form-control"
-                                name="opening_hours[days][{{ $dayKey }}][slots][0][from]"
-                                value="{{ $slotOne[0] }}"
-                                placeholder="09:00"
+                                name="opening_hours[days][{{ $dayKey }}][slots][{{ $slotIndex }}][{{ $edge }}]"
+                                value="{{ $slot['values'][$edgeIndex] }}"
+                                placeholder="{{ $slot['placeholders'][$edgeIndex] }}"
                                 maxlength="5"
                                 inputmode="numeric"
-                                autocomplete="off"
-                                data-slot-from="0"
+                                data-slot-{{ $edge }}="{{ $slotIndex }}"
+                                aria-describedby="opening-hours-error-{{ $dayKey }}"
                             >
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label" for="opening-hours-{{ $dayKey }}-slot-0-to">{{ __('messages.opening_hours.editor.to') }}</label>
-                            <input
-                                id="opening-hours-{{ $dayKey }}-slot-0-to"
-                                type="text"
-                                class="form-control"
-                                name="opening_hours[days][{{ $dayKey }}][slots][0][to]"
-                                value="{{ $slotOne[1] }}"
-                                placeholder="18:00"
-                                maxlength="5"
-                                inputmode="numeric"
-                                autocomplete="off"
-                                data-slot-to="0"
-                            >
-                        </div>
+                        @endforeach
+                        @if($slotIndex === 1)
+                            <button type="button" class="btn btn-ghost btn-icon is-danger" data-remove-break aria-label="{{ __('messages.opening_hours.editor.remove_break') }}" title="{{ __('messages.opening_hours.editor.remove_break') }}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        @endif
                     </div>
-
-                    <div class="row g-2 align-items-end mb-2 @if(!$slotTwoVisible) d-none @endif" data-slot-row="1">
-                        <div class="col-5">
-                            <label class="form-label" for="opening-hours-{{ $dayKey }}-slot-1-from">{{ __('messages.opening_hours.editor.from') }}</label>
-                            <input
-                                id="opening-hours-{{ $dayKey }}-slot-1-from"
-                                type="text"
-                                class="form-control"
-                                name="opening_hours[days][{{ $dayKey }}][slots][1][from]"
-                                value="{{ $slotTwo[0] }}"
-                                placeholder="14:00"
-                                maxlength="5"
-                                inputmode="numeric"
-                                autocomplete="off"
-                                data-slot-from="1"
-                            >
-                        </div>
-                        <div class="col-5">
-                            <label class="form-label" for="opening-hours-{{ $dayKey }}-slot-1-to">{{ __('messages.opening_hours.editor.to') }}</label>
-                            <input
-                                id="opening-hours-{{ $dayKey }}-slot-1-to"
-                                type="text"
-                                class="form-control"
-                                name="opening_hours[days][{{ $dayKey }}][slots][1][to]"
-                                value="{{ $slotTwo[1] }}"
-                                placeholder="18:00"
-                                maxlength="5"
-                                inputmode="numeric"
-                                autocomplete="off"
-                                data-slot-to="1"
-                            >
-                        </div>
-                        <div class="col-2 d-flex justify-content-end">
-                            <button type="button" class="btn btn-sm btn-light text-danger" data-remove-break aria-label="{{ __('messages.opening_hours.editor.remove_break') }}">&times;</button>
-                        </div>
-                    </div>
-
-                    <button type="button" class="btn btn-sm btn-outline-secondary @if($slotTwoVisible) d-none @endif" data-add-break>
-                        {{ __('messages.opening_hours.editor.add_break') }}
-                    </button>
-                </div>
-
-                <small class="text-danger d-none mt-2" data-day-error></small>
+                @endforeach
+                <button type="button" class="btn btn-ghost btn-sm" data-add-break @if($slotTwoVisible) hidden @endif><i class="bi bi-plus-lg" aria-hidden="true"></i>{{ __('messages.opening_hours.editor.add_break') }}</button>
+                <div class="invalid-feedback" id="opening-hours-error-{{ $dayKey }}" data-day-error role="alert"></div>
             </div>
         </div>
     @endforeach
@@ -318,37 +224,15 @@
         $errors->has('opening_hours.preset') ||
         $errors->has('opening_hours.days')
     )
-        <small class="text-danger d-block mt-1">
+        <div class="invalid-feedback d-block">
             {{ $errors->first('opening_hours') ?: $errors->first('opening_hours.preset') ?: $errors->first('opening_hours.days') }}
-        </small>
+        </div>
     @endif
-</div>
-
-<style>
-    .opening-hours-inline-toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        white-space: nowrap;
-    }
-
-    .opening-hours-inline-toggle__input {
-        margin: 0;
-        flex-shrink: 0;
-    }
-
-    .opening-hours-day-row {
-        transition: opacity 160ms ease, background-color 160ms ease;
-    }
-
-    .opening-hours-day-row--closed {
-        opacity: 0.62;
-    }
-</style>
+</section>
 
 <script>
 (function () {
-    var editor = document.getElementById('opening-hours-editor');
+    var editor = document.getElementById('opening-hours-days');
     if (!editor) {
         return;
     }
@@ -377,14 +261,11 @@
             return;
         }
 
-        if (!message) {
-            errorNode.textContent = '';
-            errorNode.classList.add('d-none');
-            return;
-        }
-
         errorNode.textContent = message;
-        errorNode.classList.remove('d-none');
+        errorNode.classList.toggle('d-block', message !== '');
+        row.querySelectorAll('[data-slot-from], [data-slot-to]').forEach(function (input) {
+            input.classList.toggle('is-invalid', message !== '');
+        });
     }
 
     function slotInputs(row, index) {
@@ -407,14 +288,13 @@
         var openToggle = row.querySelector('[data-open-toggle]');
         var openLabel = null;
         if (openToggle && openToggle.id) {
-            openLabel = row.querySelector('.custom-control-label[for="' + openToggle.id + '"]');
+            openLabel = row.querySelector('label[for="' + openToggle.id + '"]');
         }
         var daySettings = row.querySelector('[data-day-settings]');
-        var slotSection = row.querySelector('[data-slot-section]');
         var slotTwoRow = row.querySelector('[data-slot-row="1"]');
         var addBreakButton = row.querySelector('[data-add-break]');
 
-        if (!openToggle || !daySettings || !slotSection || !slotTwoRow || !addBreakButton) {
+        if (!openToggle || !daySettings || !slotTwoRow || !addBreakButton) {
             return;
         }
 
@@ -423,12 +303,8 @@
             openLabel.textContent = isOpen ? labels.open : labels.closed;
         }
 
-        row.classList.toggle('opening-hours-day-row--closed', !isOpen);
-        daySettings.style.display = isOpen ? '' : 'none';
-        slotSection.style.display = isOpen ? '' : 'none';
-
-        var slotTwoVisible = !slotTwoRow.classList.contains('d-none');
-        addBreakButton.classList.toggle('d-none', slotTwoVisible || !isOpen);
+        daySettings.hidden = !isOpen;
+        addBreakButton.hidden = !slotTwoRow.hidden;
 
         if (!isOpen) {
             setDayError(row, '');
@@ -511,8 +387,11 @@
         });
 
         addBreakButton.addEventListener('click', function () {
-            slotTwoRow.classList.remove('d-none');
+            slotTwoRow.hidden = false;
             updateDayUi(row);
+            var from = slotInputs(row, 1).from;
+            from.removeAttribute('readonly');
+            from.focus();
         });
 
         removeBreakButton.addEventListener('click', function () {
@@ -523,9 +402,10 @@
             if (secondSlot.to) {
                 secondSlot.to.value = '';
             }
-            slotTwoRow.classList.add('d-none');
+            slotTwoRow.hidden = true;
             updateDayUi(row);
             validateRow(row);
+            addBreakButton.focus();
         });
 
         timeInputs.forEach(function (input) {
@@ -545,6 +425,10 @@
     }
 
     form.addEventListener('submit', function (event) {
+        if (!editor.isConnected) {
+            return;
+        }
+
         var firstInvalidRow = null;
 
         dayRows.forEach(function (row) {

@@ -5,17 +5,20 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\MetaController;
-use App\Http\Controllers\Auth\SocialLoginController;
 use App\Http\Controllers\LinkTypeViewController;
 use App\Http\Controllers\PagesController;
 use App\Http\Controllers\InstallerController;
 use App\Http\Controllers\AnalyticsDashboardController;
 use App\Http\Controllers\AgencyHubController;
+use App\Http\Controllers\CancellationTakeBackController;
+use App\Http\Controllers\ContractController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\FormsController;
 use App\Http\Controllers\FormDashboardController;
+use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\BlogController;
+use App\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 
 /*
@@ -98,50 +101,29 @@ if (file_exists(base_path('INSTALLING')) || file_exists(base_path('INSTALLERLOCK
 
 }else{
 
-// Disables routes if in Maintenance Mode
-if(env('MAINTENANCE_MODE') != 'true'){
+$registerAuthMiddleware = config('auth.register_auth_middleware');
+$baseAuthMiddleware = array_values(array_filter([
+    'auth',
+    is_string($registerAuthMiddleware) ? trim($registerAuthMiddleware) : null,
+    'blocked',
+], static fn ($middleware) => is_string($middleware) && $middleware !== ''));
+
+// Public pages, covered by the maintenance page in Maintenance Mode
+Route::middleware('maintenance')->group(function () use ($baseAuthMiddleware) {
 
 require __DIR__.'/home.php';
+
+Route::get('/robots.txt', [SitemapController::class, 'robots'])
+    ->name('robots')
+    ->middleware('disableCookies');
+
+Route::get('/sitemap.xml', [SitemapController::class, 'wayvio'])
+    ->name('sitemap.wayvio')
+    ->middleware('disableCookies');
 
 //Redirect if no page URL is set
 Route::get('/@', function () {
     return redirect('/studio/no_page_name');
-});
-
-
-// MODULE: Public pricing page to start Stripe checkout
-Route::get('/pricing', function () {
-    if (request()->filled('ref')) {
-        app(\Modules\Partners\Services\PartnerManager::class)
-            ->captureReferralCode(request(), (string) request()->query('ref'));
-    }
-
-    $resolver = app(\Modules\Tiers\Services\TierResolver::class);
-    $planConfig = $resolver->plans();
-    $tierModels = \Modules\Tiers\Models\Tier::whereIn('slug', $planConfig->keys())->get()->keyBy('slug');
-    $tiers = $planConfig
-        ->sortBy('price_1m')
-        ->map(function ($tier) use ($tierModels) {
-            $model = $tierModels[$tier['slug']] ?? null;
-            $limits = $tier['limits'] ?? [];
-            $features = $tier['features'] ?? [];
-
-            return (object) array_merge($tier, [
-                'id' => $model?->id,
-                'max_pages' => $limits['max_pages'] ?? 1,
-                'max_links_per_page' => $limits['max_links_per_page'] ?? 10,
-                'analytics_history_days' => $limits['analytics_history_days'] ?? Arr::get($features, 'analytics.history_days'),
-                'analytics_enabled' => (bool) Arr::get($features, 'analytics.enabled', false),
-                'custom_domain_enabled' => (bool) Arr::get($features, 'domains.custom_domain', false),
-                'design_customization_enabled' => (bool) Arr::get($features, 'design.link_styling', false)
-                    || (bool) Arr::get($features, 'design.custom_colors', false)
-                    || (bool) Arr::get($features, 'design.header_image', false)
-                    || (bool) Arr::get($features, 'design.background_image', false),
-            ]);
-        })
-        ->values();
-
-    return view('pricing', ['tiers' => $tiers]);
 });
 
 // Public Help Center pages
@@ -186,12 +168,22 @@ Route::middleware('disableCookies')
         Route::view('/faq', 'help.en.faq')->name('faq');
     });
 
-$registerAuthMiddleware = config('auth.register_auth_middleware');
-$baseAuthMiddleware = array_values(array_filter([
-    'auth',
-    is_string($registerAuthMiddleware) ? trim($registerAuthMiddleware) : null,
-    'blocked',
-], static fn ($middleware) => is_string($middleware) && $middleware !== ''));
+// Public Blog (English group first, otherwise /blog/{slug} would capture /blog/en)
+Route::middleware('disableCookies')
+    ->prefix('blog/en')
+    ->name('blog.en.')
+    ->group(function () {
+        Route::get('/', [BlogController::class, 'indexEn'])->name('index');
+        Route::get('/{slug}', [BlogController::class, 'showEn'])->name('show')->where('slug', '[a-z0-9-]+');
+    });
+
+Route::middleware('disableCookies')
+    ->prefix('blog')
+    ->name('blog.')
+    ->group(function () {
+        Route::get('/', [BlogController::class, 'index'])->name('index');
+        Route::get('/{slug}', [BlogController::class, 'show'])->name('show')->where('slug', '[a-z0-9-]+');
+    });
 
 // MODULE: CustomDomains direct page routes (core assist)
 Route::middleware(array_merge($baseAuthMiddleware, ['tos.pending', 'subscription', 'twofactor']))->group(function () {
@@ -206,6 +198,23 @@ Route::middleware(array_merge($baseAuthMiddleware, ['tos.pending', 'subscription
     Route::get('/account/hub-domain', function () {
         return view('modules.CustomDomains.views.hub-page');
     })->name('domains.hub.page');
+});
+
+// Declarations about a contract: open to everyone, a guest names the e-mail address of the account instead of signing in.
+// A double click waits for the first request (block). The link to take one back is signed, that is its permission.
+Route::prefix('billing')->name('contract.')->middleware('plain.input')->group(function () {
+    Route::get('/withdraw', [ContractController::class, 'withdrawalForm'])->name('withdraw');
+    Route::post('/withdraw', [ContractController::class, 'withdraw'])->middleware('throttle:contract-declaration')->block(30, 30);
+    Route::get('/withdraw/{token}', [ContractController::class, 'withdrawalReceived'])->whereUuid('token')->name('withdraw.received');
+    Route::get('/withdraw/{token}/download', [ContractController::class, 'withdrawalDownload'])->whereUuid('token')->middleware('throttle:contract-download')->name('withdraw.download');
+
+    Route::get('/cancel', [ContractController::class, 'cancellationForm'])->name('cancel');
+    Route::post('/cancel', [ContractController::class, 'cancel'])->middleware('throttle:contract-declaration')->block(30, 30);
+    Route::get('/cancel/{token}', [ContractController::class, 'cancellationReceived'])->whereUuid('token')->name('cancel.received');
+    Route::get('/cancel/{token}/download', [ContractController::class, 'cancellationDownload'])->whereUuid('token')->middleware('throttle:contract-download')->name('cancel.download');
+
+    Route::get('/take-back/{account}/{key}', [CancellationTakeBackController::class, 'show'])->whereNumber('account')->name('take-back');
+    Route::post('/take-back/{account}/{key}', [CancellationTakeBackController::class, 'takeBack'])->whereNumber('account')->withoutMiddleware(VerifyCsrfToken::class);
 });
 
 require __DIR__.'/auth.php';
@@ -232,6 +241,10 @@ if ($legacyTermsSlug !== '' && !in_array($legacyTermsSlug, ['agb', 'avv', 'priva
 }
 Route::get('/pages/privacy', [AdminController::class, 'pagesPrivacy'])->name('pagesPrivacy')->middleware('disableCookies');
 Route::get('/pages/impressum', [AdminController::class, 'pagesImprint'])->name('pagesImprint')->middleware('disableCookies');
+Route::get('/pages/widerruf', [AdminController::class, 'pagesWithdrawal'])->name('pagesWithdrawal')->middleware('disableCookies');
+Route::get('/pricing', static function () {
+    return redirect()->to(wayvioHomeUrl() . '#pricing', 302);
+})->name('pricing')->middleware('disableCookies');
 Route::get('/pages/imprint', static function (Request $request) {
     $params = [];
     $legalLang = trim((string) $request->query('legal_lang', ''));
@@ -240,7 +253,7 @@ Route::get('/pages/imprint', static function (Request $request) {
     }
 
     return redirect()->route('pagesImprint', $params, 301);
-})->name('pagesImprint.en')->middleware('disableCookies');
+})->name('pagesImprint.en')->middleware(['disableCookies', 'plain.input']);
 Route::get('/pages/datenschutz', static function (Request $request) {
     $params = [];
     $legalLang = trim((string) $request->query('legal_lang', ''));
@@ -249,7 +262,7 @@ Route::get('/pages/datenschutz', static function (Request $request) {
     }
 
     return redirect()->route('pagesPrivacy', $params, 301);
-})->name('pagesPrivacy.de')->middleware('disableCookies');
+})->name('pagesPrivacy.de')->middleware(['disableCookies', 'plain.input']);
 Route::get('/pages/datenschutzerklaerung', static function (Request $request) {
     $params = [];
     $legalLang = trim((string) $request->query('legal_lang', ''));
@@ -258,7 +271,7 @@ Route::get('/pages/datenschutzerklaerung', static function (Request $request) {
     }
 
     return redirect()->route('pagesPrivacy', $params, 301);
-})->name('pagesPrivacy.de.long')->middleware('disableCookies');
+})->name('pagesPrivacy.de.long')->middleware(['disableCookies', 'plain.input']);
 
 $legacyPrivacySlug = strtolower((string) footer('Privacy'));
 if (
@@ -273,16 +286,10 @@ if (
         }
 
         return redirect()->route('pagesPrivacy', $params, 301);
-    })->middleware('disableCookies');
+    })->middleware(['disableCookies', 'plain.input']);
 }
 
 Route::get('/pages/'.strtolower(footer('Contact')), [AdminController::class, 'pagesContact'])->name('pagesContact')->middleware('disableCookies');
-
-// MODULE: Safe profile route to avoid reserved slug collisions (e.g., admin)
-Route::get('/p/{littlelink}', [UserController::class, 'littlelink'])
-  ->name('littlelink.safe')
-  ->middleware('disableCookies')
-  ->where('littlelink', '[A-Za-z0-9._-]+');
 
 // Imprint page for user profiles
 Route::get('/{littlelink}/imprint', [UserController::class, 'imprint'])
@@ -312,18 +319,23 @@ Route::get('/{littlelink}/datenschutzerklaerung', static function (string $littl
   ->middleware('disableCookies')
   ->where('littlelink', '^(?!(' . $reservedPattern . ')$)([A-Za-z0-9._-]+)$');
 
+// Only custom domains have these addresses: DomainRoutingMiddleware answers them before this route does.
+Route::get('/{legalPage}', static fn () => abort(404))
+  ->whereIn('legalPage', ['imprint', 'impressum', 'privacy', 'datenschutz', 'datenschutzerklaerung'])
+  ->name('customDomainLegalPage')
+  ->middleware('disableCookies');
+
 // MODULE: Direct page link without @ prefix, avoid collisions with app paths
 Route::get('/{littlelink}', [UserController::class, 'littlelink'])
   ->name('littlelink')
   ->middleware('disableCookies')
   ->where('littlelink', '^(?!(' . $reservedPattern . ')$)([A-Za-z0-9._-]+)$');
 
-Route::get('/theme/{littlelink}', [UserController::class, 'theme'])->name('theme')->where('littlelink', '[A-Za-z0-9._-]+');
 Route::get('/vcard/{id?}', [UserController::class, 'vcard'])->name('vcard');
 Route::get('/u/{id?}', [UserController::class, 'userRedirect'])->name('userRedirect');
 
 Route::get('/report', [UserController::class, 'showReportForm'])->name('report');
-Route::post('/report', [UserController::class, 'report'])->middleware('throttle:report-submissions')->name('report.submit');
+Route::post('/report', [UserController::class, 'report'])->middleware(['throttle:report-submissions', 'plain.input'])->name('report.submit');
 Route::post('/forms/{hub}/{formKey}/submit', [FormsController::class, 'submit'])
     ->whereNumber('hub')
     ->where('formKey', '[A-Za-z0-9_]+')
@@ -331,11 +343,10 @@ Route::post('/forms/{hub}/{formKey}/submit', [FormsController::class, 'submit'])
     ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class])
     ->name('forms.submit');
 
-Route::get('/demo-page', [App\Http\Controllers\HomeController::class, 'demo'])->name('demo')->middleware('disableCookies');
 Route::get('/block-asset/{type}', [LinkTypeViewController::class, 'blockAsset'])
   ->name('block.asset')->where(['type' => '[a-zA-Z0-9_-]+']);
 
-}
+});
 
 Route::middleware(array_merge($baseAuthMiddleware, ['tos.pending', 'subscription', 'twofactor' /* MODULE: SaaS subscription middleware */]))->group(function () {
 Route::get('/dashboard/subscription', [\Modules\Billing\Http\Controllers\SubscriptionDashboardController::class, 'show'])->name('subscription.dashboard');
@@ -351,11 +362,14 @@ Route::post('/billing/portal', [\Modules\Payments\Http\Controllers\CheckoutContr
 
 //User route
 Route::group([
-    'middleware' => ['tier.limits' /* MODULE: enforce tier limits */],
+    'middleware' => [
+        'no.lists:testimonials,gastro_items,usp_items,opening_hours,linkOrders,managed_user_ids',
+        'tier.limits', /* MODULE: enforce tier limits */
+    ],
 ], function () {
 if(app()->environment('production') && env('FORCE_ROUTE_HTTPS') == 'true'){URL::forceScheme('https');}
-if(isset($_COOKIE['LinkCount'])){if($_COOKIE['LinkCount'] == '20'){$LinkPage = 'showLinks20';}elseif($_COOKIE['LinkCount'] == '30'){$LinkPage = 'showLinks30';}elseif($_COOKIE['LinkCount'] == 'all'){$LinkPage = 'showLinksAll';} else {$LinkPage = 'showLinks';}} else {$LinkPage = 'showLinks';} //Shows correct link number
 Route::get('/dashboard', [AdminController::class, 'index'])->name('panelIndex');
+Route::get('/dashboard/numbers', [AdminController::class, 'dashboardNumbers'])->middleware('throttle:dashboard-numbers')->name('dashboard.numbers');
 Route::get('/dashboard/analytics', [AnalyticsDashboardController::class, 'show'])->name('analytics.dashboard');
 Route::get('/dashboard/forms', [FormDashboardController::class, 'index'])->name('forms.dashboard');
 Route::get('/dashboard/forms/export', [FormDashboardController::class, 'export'])->name('forms.dashboard.export');
@@ -378,7 +392,7 @@ Route::post('/studio/legal/privacy/layer3', [UserController::class, 'savePrivacy
 Route::post('/studio/edit-link', [UserController::class, 'saveLink'])->name('addLink');
 Route::get('/studio/edit-link/{id}', [UserController::class, 'AddUpdateLink'])->name('showLink')->middleware('link-id');
 Route::post('/studio/sort-link', [UserController::class, 'sortLinks'])->name('sortLinks');
-Route::get('/studio/links', [UserController::class, $LinkPage])->name($LinkPage);
+Route::get('/studio/links', [UserController::class, 'showLinks'])->name('showLinks');
 Route::get('/studio/theme', [UserController::class, 'showTheme'])->name('showTheme');
 Route::post('/studio/theme', [UserController::class, 'editTheme'])->name('editTheme');
 Route::get('/studio/header', [UserController::class, 'showHeader'])->name('showHeader');
@@ -404,6 +418,7 @@ Route::post('/studio/profile/locale', [UserController::class, 'updateLocale'])->
 Route::post('/studio/profile/password', [UserController::class, 'updatePassword'])->middleware('throttle:profile-password-update')->name('profile.password');
 Route::post('/studio/profile/email', [UserController::class, 'requestEmailChange'])->middleware('throttle:profile-email-change-request')->name('profile.email');
 Route::get('/dashboard/hubs', [AgencyHubController::class, 'index'])->name('agency.hubs.index');
+Route::get('/agency/hubs/search', [AgencyHubController::class, 'search'])->name('agency.hubs.search');
 Route::post('/agency/hubs', [AgencyHubController::class, 'store'])->name('agency.hubs.store');
 Route::post('/agency/hubs/switch', [AgencyHubController::class, 'switch'])->name('agency.hubs.switch');
 Route::post('/agency/hubs/prune', [AgencyHubController::class, 'prune'])->name('agency.hubs.prune');
@@ -429,11 +444,10 @@ Route::post('/clearIcon/{id}', [UserController::class, 'clearIcon'])->name('clea
 Route::delete('/studio/page/delprofilepicture', [UserController::class, 'delProfilePicture'])->name('delProfilePicture');
 Route::delete('/studio/delete-user/{id}', [UserController::class, 'deleteUser'])->name('deleteUser')->middleware(['verified', 'throttle:profile-delete-user'])->whereNumber('id');
 // Catch all redirects
-Route::get('/admin/users/all', fn() => redirect(route('showUsers')));
 Route::get('/studio', fn() => redirect(url('dashboard')));
 Route::get('/studio/edit-link', fn() => redirect(url('dashboard')));
 
-if(env('ALLOW_USER_EXPORT') != false){
+if(config('compliance.user_export_enabled')){
   Route::get('/export-links', [UserController::class, 'exportLinks'])->name('exportLinks');
   Route::get('/export-all', [UserController::class, 'exportAll'])->name('exportAll');
 }
@@ -442,31 +456,7 @@ Route::get('/studio/linkparamform_part/{typeid}/{linkid}', [LinkTypeViewControll
 });
 }
 
-//Social login route
-Route::get('/social-auth/{provider}/callback', [SocialLoginController::class, 'providerCallback']);
-Route::get('/social-auth/{provider}', [SocialLoginController::class, 'redirectToProvider'])->name('social.redirect');
-
 // Stripe webhook endpoint
 Route::post('/stripe/webhook', [\Modules\Payments\Http\Controllers\CheckoutController::class, 'handleWebhook'])
     ->middleware('throttle:stripe-webhook')
     ->name('stripe.webhook');
-
-Route::middleware(array_merge($baseAuthMiddleware, ['twofactor']))->group(function () {
-//Admin route
-Route::group([
-    'middleware' => 'admin',
-], function () {
-    if(app()->environment('production') && env('FORCE_ROUTE_HTTPS') == 'true'){URL::forceScheme('https');}
-    Route::get('/panel/index', function(){return redirect(url('dashboard'));});
-    Route::get('/panel/diagnose', function () { return view('panel/diagnose', []); });
-    Route::get('/admin/users', [AdminController::class, 'users'])->name('showUsers');
-
-}); // End Admin authenticated routes
-});
-
-// Displays Maintenance Mode page
-if(env('MAINTENANCE_MODE') == 'true'){
-Route::get('/{any}', function () {
-  return view('maintenance');
-  })->where('any', '.*');
-}

@@ -1,0 +1,17 @@
+/* Navy: deep blue, a touch lighter at the top */
+:root { --background-color: #12223a; --textColor: #FFFFFF; --accentColor: #FFFFFF; }
+
+html {
+  position: relative; width: 100%; max-width: 100%;
+  min-height: 100vh; min-height: 100dvh;
+  overflow-x: hidden; overflow-x: clip;
+  background-color: #12223a;
+  overscroll-behavior-x: none;
+}
+html::before {
+  content: ""; position: fixed;
+  top: -220px; right: 0; bottom: -220px; left: 0;
+  pointer-events: none; z-index: -3;
+  background: linear-gradient(#1d3352, #12223a);
+}
+body { width: 100%; max-width: 100%; margin: 0; padding: 0; background-color: transparent; position: relative; isolation: isolate; }

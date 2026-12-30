@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\Page;
 use App\Models\User;
 use App\Models\UserData;
 use App\Services\Compliance\ComplianceAuditService;
 use App\Services\Security\CaptchaVerifier;
+use App\Services\Security\RegistrationGate;
 use App\Support\EmailLocaleResolver;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
@@ -16,16 +16,17 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Modules\Partners\Services\PartnerManager;
 
 class RegisteredUserController extends Controller
 {
 
-    public function create(Request $request, PartnerManager $partnerManager)
+    public function create(Request $request, PartnerManager $partnerManager, RegistrationGate $registrationGate)
     {
-        $this->ensureRegistrationEnabled();
+        if (!$registrationGate->isOpen()) {
+            return view('auth.register-closed');
+        }
 
         if ($request->filled('ref')) {
             $partnerManager->captureReferralCode($request, (string) $request->query('ref'));
@@ -45,15 +46,11 @@ class RegisteredUserController extends Controller
                 'max:50',
                 'unique:users',
                 'regex:/^[\p{L}0-9-_]+$/u',
-                Rule::notIn(reservedSlugs()),
+                'notreserved',
             ],
-        ]);
-    
-        if ($validator->fails()) {
-            return response()->json(['valid' => false]);
-        }
-    
-        return response()->json(['valid' => true]);
+        ], pageNameMessages(allowsDots: false));
+
+        return response()->json(['valid' => !$validator->fails(), 'message' => $validator->errors()->first('littlelink_name')]);
     }
 
     public function store(
@@ -73,14 +70,14 @@ class RegisteredUserController extends Controller
                 'max:50',
                 'unique:users',
                 'regex:/^[\p{L}0-9-_]+$/u',
-                Rule::notIn(reservedSlugs()),
+                'notreserved',
             ],
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required','string', 'confirmed', Password::min(10)->mixedCase()->numbers()],
             'partner_code' => 'nullable|string|max:64',
             'accept_agb' => ['accepted'],
             'accept_avv' => ['accepted'],
-        ]);
+        ], pageNameMessages(allowsDots: false));
 
         $partnerManager->validateSignupCodeOrThrow($request->input('partner_code'));
         if ($captchaVerifier->provider()) {
@@ -96,7 +93,8 @@ class RegisteredUserController extends Controller
         }
 
         $browserLocale = EmailLocaleResolver::resolveFromRequest($request);
-        $accountLocale = $browserLocale ?? EmailLocaleResolver::resolve();
+        $chosenLocale = session('preferred_locale');
+        $accountLocale = EmailLocaleResolver::resolve(is_string($chosenLocale) ? $chosenLocale : null, null, $browserLocale);
 
         Auth::login($user = User::create([
             'name' => $request->name,
@@ -118,7 +116,6 @@ class RegisteredUserController extends Controller
         UserData::saveData($user->id, 'theme_template_id', 'wayvio');
         UserData::saveData($user->id, 'theme_variant_id', 'default');
         UserData::saveData($user->id, 'background_mode', 'template');
-        UserData::saveData($user->id, 'profile_header_layout', 'business');
         applyWayvioDefaultDesignSettings((int) $user->id);
 
         $complianceAudit->recordAgreementAcceptance(
@@ -176,7 +173,7 @@ class RegisteredUserController extends Controller
                 report($e);
 
                 return redirect()->route('verification.notice')->withErrors([
-                    'email' => 'We could not send the verification email. Please try again.',
+                    'email' => __('We could not send the verification email. Please try again.'),
                 ]);
             }
         }
@@ -188,52 +185,6 @@ class RegisteredUserController extends Controller
 
     private function ensureRegistrationEnabled(): void
     {
-        abort_unless($this->registrationEnabled(), 404);
-    }
-
-    private function registrationEnabled(): bool
-    {
-        $pagesOverride = $this->resolvePagesRegisterOverride();
-        if ($pagesOverride !== null) {
-            return $pagesOverride;
-        }
-
-        return (bool) config('auth.allow_registration', false);
-    }
-
-    private function resolvePagesRegisterOverride(): ?bool
-    {
-        if (!Schema::hasTable('pages') || !Schema::hasColumn('pages', 'register')) {
-            return null;
-        }
-
-        $raw = Page::query()->value('register');
-        if ($raw === null) {
-            return null;
-        }
-
-        if (is_bool($raw)) {
-            return $raw;
-        }
-
-        if (is_int($raw) || is_float($raw)) {
-            if ((int) $raw === 1) {
-                return true;
-            }
-            if ((int) $raw === 0) {
-                return false;
-            }
-        }
-
-        $normalized = strtolower(trim((string) $raw));
-        if (in_array($normalized, ['1', 'true', 'yes', 'on', 'enable', 'enabled'], true)) {
-            return true;
-        }
-
-        if (in_array($normalized, ['0', 'false', 'no', 'off', 'disable', 'disabled'], true)) {
-            return false;
-        }
-
-        return null;
+        abort_unless(app(RegistrationGate::class)->isOpen(), 404);
     }
 }

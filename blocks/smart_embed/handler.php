@@ -843,21 +843,21 @@ if (!function_exists('handleLinkType_smart_embed')) {
                     $service = strtolower((string) $request->input('embed_service', ''));
                     if (smartEmbedParse($service, (string) $value) === null) {
                         if ($service === 'kit') {
-                            $fail('Please provide a valid Kit hosted URL (for example: https://youraccount.kit.com/4b70f698c6).');
+                            $fail(__('Please provide a valid Kit hosted URL (for example: https://youraccount.kit.com/4b70f698c6).'));
                             return;
                         }
 
                         if ($service === 'resmio_booking') {
-                            $fail('Please provide a valid Resmio booking URL (for example: https://app.resmio.com/your-restaurant/widget).');
+                            $fail(__('Please provide a valid Resmio booking URL (for example: https://app.resmio.com/your-restaurant/widget).'));
                             return;
                         }
 
                         if ($service === 'resmio_menu') {
-                            $fail('Please provide a valid Resmio menu URL (for example: https://app.resmio.com/your-restaurant/menu-widget).');
+                            $fail(__('Please provide a valid Resmio menu URL (for example: https://app.resmio.com/your-restaurant/menu-widget).'));
                             return;
                         }
 
-                        $fail('Please provide a valid URL for the selected service.');
+                        $fail(__('Please provide a valid URL for the selected service.'));
                     }
                 },
             ],
@@ -887,12 +887,5 @@ if (!function_exists('handleLinkType_smart_embed')) {
         ];
 
         return ['rules' => $rules, 'linkData' => $linkData];
-    }
-}
-
-if (!function_exists('handleLinkType')) {
-    function handleLinkType($request, $linkType)
-    {
-        return handleLinkType_smart_embed($request, $linkType);
     }
 }

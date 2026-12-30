@@ -11,6 +11,7 @@ class CustomDomainsServiceProvider extends ServiceProvider
     {
         $this->commands([
             \Modules\CustomDomains\Console\Commands\CloudflareDomainSyncCommand::class,
+            \Modules\CustomDomains\Console\Commands\RecheckPendingDomainsCommand::class,
         ]);
     }
 

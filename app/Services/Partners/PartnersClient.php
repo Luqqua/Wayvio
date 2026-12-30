@@ -16,63 +16,6 @@ class PartnersClient
     /**
      * @return array<string,mixed>|null
      */
-    public function dashboard(int $partnerUserId, ?int $actorUserId = null): ?array
-    {
-        $resolvedActor = $actorUserId && $actorUserId > 0 ? $actorUserId : $partnerUserId;
-        return $this->request(
-            'get',
-            '/api/partners/dashboard',
-            [],
-            [
-                'partner_user_id' => $partnerUserId,
-                'actor_user_id' => $resolvedActor,
-            ],
-        );
-    }
-
-    /**
-     * @return array<string,mixed>|null
-     */
-    public function onboardingStatus(int $partnerUserId, ?int $actorUserId = null): ?array
-    {
-        $resolvedActor = $actorUserId && $actorUserId > 0 ? $actorUserId : $partnerUserId;
-        return $this->request(
-            'get',
-            '/api/partners/onboard-status/' . $partnerUserId,
-            [],
-            [
-                'actor_user_id' => $resolvedActor,
-            ],
-        );
-    }
-
-    /**
-     * @return array<string,mixed>|null
-     */
-    public function startOnboarding(int $partnerUserId, string $email, ?string $country = null, ?int $actorUserId = null): ?array
-    {
-        $resolvedActor = $actorUserId && $actorUserId > 0 ? $actorUserId : $partnerUserId;
-        $payload = [
-            'user_id' => $partnerUserId,
-            'email' => $email,
-            'actor_user_id' => $resolvedActor,
-        ];
-
-        $normalizedCountry = strtoupper(trim((string) $country));
-        if ($normalizedCountry !== '') {
-            $payload['country'] = $normalizedCountry;
-        }
-
-        return $this->request(
-            'post',
-            '/api/partners/onboard-start',
-            $payload,
-        );
-    }
-
-    /**
-     * @return array<string,mixed>|null
-     */
     public function executePayout(int $batchId): ?array
     {
         return $this->request(
@@ -175,7 +118,7 @@ class PartnersClient
             $decoded = $response->json();
             return is_array($decoded) ? $decoded : null;
         } catch (Throwable $e) {
-            Log::debug('Partners internal API unavailable', [
+            Log::warning('Partners internal API unavailable', [
                 'path' => $path,
                 'message' => $e->getMessage(),
                 'exception' => $e::class,

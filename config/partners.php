@@ -9,10 +9,6 @@ $showPartnerCodeFieldAtRegistration = in_array(
 );
 
 return [
-    'web_dashboard_enabled' => filter_var(
-        env('PARTNERS_WEB_DASHBOARD_ENABLED', false),
-        FILTER_VALIDATE_BOOLEAN
-    ),
     'manual_only' => $manualOnly,
     'auto_approve_commissions' => filter_var(
         env('PARTNERS_AUTO_APPROVE_COMMISSIONS', $autoApproveDefault),

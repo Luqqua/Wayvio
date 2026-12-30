@@ -2,10 +2,9 @@
 @section('meta_title', 'Header Modes — Link in Bio, Business & Business Header | ' . config('app.name'))
 @section('meta_description', 'The three header layout modes in Wayvio: Link in Bio, Business (title focus) and Business Header (description focus) — what each mode does and when to use it.')
 @section('breadcrumb_trail')<span class="here">Header Modes</span>@endsection
-@section<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="6" rx="1"/><path d="M2 13h8M2 17h5"/></svg>@endsection
 @section('art_title')Header Modes — logo, title or description in focus.@endsection
 @section('art_lede')
-  {{ config('app.name') }} offers three layout modes for the header area that control what gets visual priority and where your social icons appear. You can find this setting under <strong>Studio → Header</strong> in the profile content section.
+  {{ config('app.name') }} offers three layout modes for the header area that control what gets visual priority and where your social icons appear. You can find this setting under <strong>Header area</strong> in the section <em>Logo/title/description layout</em>.
 @endsection
 @section('content')
 
@@ -38,6 +37,7 @@
   <p>This is the <strong>recommended starting layout</strong> for most users without an established brand.</p>
 
   <h2 id="comparison">Quick comparison</h2>
+  <div class="table-scroll" role="region" aria-labelledby="comparison" tabindex="0">
   <table>
     <thead><tr><th>Mode</th><th>Focus</th><th>Social icons</th></tr></thead>
     <tbody>
@@ -46,10 +46,11 @@
       <tr><td>Business Header</td><td>Title + description</td><td>Footer</td></tr>
     </tbody>
   </table>
+  </div>
 
 @endsection
 @section('related')
-  <a href="{{ route('help.en.seitenaufbau') }}" class="rel"><span class="mini">Getting Started</span><h4>Recommended page structure</h4><p>5 min · Guide</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
-  <a href="{{ route('help.en.block-editor') }}" class="rel"><span class="mini">Block Stack</span><h4>All block types</h4><p>6 min · Reference</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
-  <a href="{{ route('help.en.quickstart.user') }}" class="rel"><span class="mini">Getting Started</span><h4>Quick start for users</h4><p>6 min · Step-by-step</p><span class="arr">Read <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>
+  <li><a href="{{ route('help.en.seitenaufbau') }}"><b>Recommended page structure</b><span>Getting Started · 5 min · Guide</span></a></li>
+  <li><a href="{{ route('help.en.block-editor') }}"><b>All block types</b><span>Block Stack · 6 min · Reference</span></a></li>
+  <li><a href="{{ route('help.en.quickstart.user') }}"><b>Quick start for users</b><span>Getting Started · 5 min · Step-by-step</span></a></li>
 @endsection

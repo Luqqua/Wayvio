@@ -12,6 +12,15 @@
   $metaOverrides = ($canCustomMeta && is_array($userinfo->meta_overrides ?? null)) ? $userinfo->meta_overrides : [];
   $metaConfig = config('meta.defaults', []);
   $displayName = $userinfo->name ?: ($userinfo->littlelink_name ?? '');
+  $publicProfileUrl = null;
+  if (class_exists(\App\Services\Domains\DomainUrlResolver::class)) {
+    $domainUrlResolver = app(\App\Services\Domains\DomainUrlResolver::class);
+    $profileOwner = $domainUrlResolver->ownerForPageUser($userinfo);
+    $publicProfileUrl = $domainUrlResolver->profileUrlForEditor($profileOwner, $userinfo);
+  }
+  if (!$publicProfileUrl) {
+    $publicProfileUrl = url(ltrim((string) $littlelink_name, '/'));
+  }
 
   $metaDefaultsService = class_exists(\App\Services\Meta\MetaDefaultsService::class)
     ? app(\App\Services\Meta\MetaDefaultsService::class)
@@ -61,9 +70,7 @@
     'og_locale' => $metaOverrides['og_locale'] ?? ($metaDefaults['og_locale'] ?? ($metaConfig['og_locale'] ?? app()->getLocale())),
   ];
 
-  $metaValues['canonical'] = $metaOverrides['canonical_url'] ?? ((isset($metaConfig['canonical_base']) && $metaConfig['canonical_base'])
-    ? rtrim($metaConfig['canonical_base'], '/') . '/' . '@' . $littlelink_name
-    : null);
+  $metaValues['canonical'] = $metaOverrides['canonical_url'] ?? $publicProfileUrl;
 @endphp
 
 @foreach($links as $link)
@@ -72,47 +79,53 @@
   @endif
 @endforeach
 
-<meta name="description" content="{{ e($metaValues['description']) }}">
+<meta name="description" content="{{ $metaValues['description'] }}">
 @if(!empty($metaValues['keywords']))
-<meta name="keywords" content="{{ e($metaValues['keywords']) }}">
+<meta name="keywords" content="{{ $metaValues['keywords'] }}">
 @endif
-<meta name="author" content="{{ e($userinfo->name) }}">
+<meta name="author" content="{{ $userinfo->name }}">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 @if(!empty($metaValues['robots']))
-<meta name="robots" content="{{ e($metaValues['robots']) }}">
+<meta name="robots" content="{{ $metaValues['robots'] }}">
 @endif
 @if(!empty($metaValues['canonical']))
-<link rel="canonical" href="{{ e($metaValues['canonical']) }}">
+<link rel="canonical" href="{{ $metaValues['canonical'] }}">
 @endif
 
 <!--#### BEGIN Meta Tags social media preview images  ####-->
   <!-- This shows a preview for title, description and avatar image of users profiles if shared on social media sites -->
 
     <!-- Facebook Meta Tags -->
-    <meta property="og:url" content="{{ url('') }}/{{ '@' . $littlelink_name }}">
+    <meta property="og:url" content="{{ $metaValues['canonical'] }}">
     <meta property="og:type" content="website">
-    <meta property="og:locale" content="{{ e($metaValues['og_locale']) }}">
-    <meta property="og:title" content="{{ e($metaValues['og_title']) }}">
-    <meta property="og:description" content="{{ e($metaValues['og_description']) }}">
+    <meta property="og:locale" content="{{ $metaValues['og_locale'] }}">
+    <meta property="og:title" content="{{ $metaValues['og_title'] }}">
+    <meta property="og:description" content="{{ $metaValues['og_description'] }}">
     @php
       $ogImage = null;
     @endphp
     @if(userAvatarExists($userinfo->id))
       @php $ogImage = userAvatarUrl($userinfo->id); @endphp
+    @elseif(app(\App\Services\Agency\AgencyHubContext::class)->isWhiteLabelPage($userinfo))
+      @php $ogImage = null; @endphp
     @elseif(file_exists(base_path("assets/wayvio/images/").findFile('avatar')))
       @php $ogImage = url("assets/wayvio/images/")."/".findFile('avatar'); @endphp
     @else
       @php $ogImage = asset('assets/wayvio/images/logo.svg'); @endphp
     @endif
+    @if($ogImage)
     <meta property="og:image" content="{{ $ogImage }}">
+    @endif
 
     <!-- Twitter Meta Tags -->
-    <meta name="twitter:card" content="{{ e($metaValues['twitter_card']) }}">
-    <meta property="twitter:domain" content="{{ url('') }}/{{ '@' . $littlelink_name }}">
-    <meta property="twitter:url" content="{{ url('') }}/{{ '@' . $littlelink_name }}">
-    <meta name="twitter:title" content="{{ e($metaValues['title']) }}">
-    <meta name="twitter:description" content="{{ e($metaValues['og_description']) }}">
+    <meta name="twitter:card" content="{{ $metaValues['twitter_card'] }}">
+    <meta property="twitter:domain" content="{{ parse_url($metaValues['canonical'], PHP_URL_HOST) ?: $metaValues['canonical'] }}">
+    <meta property="twitter:url" content="{{ $metaValues['canonical'] }}">
+    <meta name="twitter:title" content="{{ $metaValues['title'] }}">
+    <meta name="twitter:description" content="{{ $metaValues['og_description'] }}">
+    @if($ogImage)
     <meta name="twitter:image" content="{{ $ogImage }}">
+    @endif
 
 <!--#### END Meta Tags social media preview images  ####-->
 
@@ -126,7 +139,7 @@
     $computedTitle = $userinfo->name;
   }
 @endphp
-<title>{{ e($computedTitle) }}</title>
+<title>{{ $computedTitle }}</title>
 
 @if($canCustomMeta && config('meta.structured_data.enabled'))
   @php
@@ -134,7 +147,7 @@
       '@context' => 'https://schema.org',
       '@type' => config('meta.structured_data.type', 'Person'),
       'name' => $userinfo->name ?? $userinfo->littlelink_name,
-      'url' => url('@' . $littlelink_name),
+      'url' => $metaValues['canonical'],
       'description' => $metaValues['description'],
       'image' => $ogImage,
     ];
@@ -142,8 +155,6 @@
   <script type="application/ld+json">{!! json_encode($structuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
 @endif
 
-@include('components.favicon')
-@include('components.favicon-extension')
 @include('wayvio.modules.favicon')
 
 @include('layouts.analytics')

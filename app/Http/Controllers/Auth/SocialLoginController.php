@@ -113,7 +113,7 @@ class SocialLoginController extends Controller
                     'email' => $social_user->getEmail(),
                     'name' => $social_user->getName(),
                     'image' => $social_user->getAvatar(),
-                    'littlelink_name' => $social_user->getNickname(),
+                    'littlelink_name' => $this->availableSocialHandle($social_user->getNickname()),
                     'email_verified_at' => now(),
                     'role' => User::ROLE_USER,
                     'block' => 'no',
@@ -126,7 +126,6 @@ class SocialLoginController extends Controller
                 UserData::saveData($user->id, 'theme_template_id', 'wayvio');
                 UserData::saveData($user->id, 'theme_variant_id', 'default');
                 UserData::saveData($user->id, 'background_mode', 'template');
-                UserData::saveData($user->id, 'profile_header_layout', 'business');
                 applyWayvioDefaultDesignSettings((int) $user->id);
                 $partnerManager->applyAttributionForNewUser($user, null, $request);
             }
@@ -176,7 +175,7 @@ class SocialLoginController extends Controller
                 ]
             );
 
-            return redirect()->route('login')->withErrors($e->getMessage());
+            return redirect()->route('login')->withErrors(__('Something went wrong.'));
         }
     }
 
@@ -206,6 +205,7 @@ class SocialLoginController extends Controller
         return view('auth.accept-tos', [
             'agreementSnapshots' => $complianceAudit->currentAgreementSnapshots(),
             'requiredAgreementTypes' => $requiredTypes,
+            'agreedBefore' => filled($user->agb_version),
         ]);
     }
 
@@ -263,7 +263,7 @@ class SocialLoginController extends Controller
             'pending_tos_accept_source',
         ]);
 
-        return redirect('/studio/index')->with('success', 'Vereinbarungen akzeptiert.');
+        return redirect('/studio/index')->with('success', __('messages.auth.agreements_accepted'));
     }
 
     private function canAuthenticate(?User $user): bool
@@ -271,6 +271,30 @@ class SocialLoginController extends Controller
         return $user !== null
             && $user->block === 'no'
             && !$user->isAgencyHubAccount();
+    }
+
+    /**
+     * The provider nickname is untrusted input. Anything that is not a valid, free,
+     * non-reserved handle leaves the page name empty, so the user picks one in the Studio.
+     */
+    private function availableSocialHandle(?string $nickname): ?string
+    {
+        $handle = trim((string) $nickname);
+
+        if (
+            $handle === ''
+            || mb_strlen($handle) > 25
+            || preg_match(publicSlugPattern(), $handle) !== 1
+            || isReservedSlug($handle)
+        ) {
+            return null;
+        }
+
+        $taken = User::query()
+            ->whereRaw('LOWER(littlelink_name) = ?', [strtolower($handle)])
+            ->exists();
+
+        return $taken ? null : $handle;
     }
 
     private function queuePendingTosAcceptance(

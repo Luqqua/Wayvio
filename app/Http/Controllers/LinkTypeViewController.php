@@ -15,6 +15,18 @@ class LinkTypeViewController extends Controller
 {
     public function getParamForm($typename, $linkId = 0)
     {
+        // This partial is fetched via a separate AJAX call after the main edit-link
+        // page has already loaded, which falls outside Laravel's normal withInput()
+        // window. Re-flash any input preserved by UserController::backWithPreservedInput()
+        // so old() calls in the block's form.blade.php resolve correctly. The flash is
+        // cleared again right after rendering (see renderBlockFormResponse) so it can't
+        // bleed into a later, unrelated block-type switch within the same visit.
+        $pendingInput = session()->pull('link_form_pending_input');
+        $hadPendingInput = is_array($pendingInput) && !empty($pendingInput);
+        if ($hadPendingInput) {
+            request()->session()->flashInput($pendingInput);
+        }
+
         $data = [
             'title' => '',
             'link' => '',
@@ -51,24 +63,36 @@ class LinkTypeViewController extends Controller
             }
         }
         if ($typename === 'predefined') {
+            $oldButtonName = old('button');
             $buttons = Button::select()->orderBy('name', 'asc')->get();
             foreach ($buttons as $btn) {
                 $data['buttons'][] = [
                     'name' => $btn->name,
                     'title' => $btn->alt,
                     'exclude' => $btn->exclude,
-                    'selected' => ($linkId && isset($link) && $link->button_id == $btn->id),
+                    'selected' => $oldButtonName !== null
+                        ? $oldButtonName === $btn->name
+                        : ($linkId && isset($link) && $link->button_id == $btn->id),
                 ];
             }
-            return response(view('components.pageitems.predefined-form', $data))
-                ->header('Cache-Control', 'no-store, private');
+            return $this->renderBlockFormResponse('components.pageitems.predefined-form', $data, $hadPendingInput);
         }
 
         // Set the block asset context before returning the view
         setBlockAssetContext($typename);
 
-        return response(view($typename . '.form', $data))
-            ->header('Cache-Control', 'no-store, private');
+        return $this->renderBlockFormResponse($typename . '.form', $data, $hadPendingInput);
+    }
+
+    private function renderBlockFormResponse(string $view, array $data, bool $shouldClearOldInput)
+    {
+        $html = (string) view($view, $data);
+
+        if ($shouldClearOldInput) {
+            session()->forget('_old_input');
+        }
+
+        return response($html)->header('Cache-Control', 'no-store, private');
     }
 
     public function blockAsset(Request $request, $type)

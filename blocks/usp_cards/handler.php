@@ -83,7 +83,7 @@ if (!function_exists('uspCardsSanitizeItems')) {
  * @param mixed $linkType
  * @return array
  */
-function handleLinkType($request, $linkType)
+function handleLinkType_usp_cards($request, $linkType)
 {
     $sanitizedItems = uspCardsSanitizeItems($request->input('usp_items', []));
 
@@ -104,7 +104,7 @@ function handleLinkType($request, $linkType)
             'max:3',
             function ($attribute, $value, $fail) use ($sanitizedItems) {
                 if (count($sanitizedItems) === 0) {
-                    $fail('Please add at least one USP with a title.');
+                    $fail(__('Please add at least one USP with a title.'));
                 }
             },
         ],

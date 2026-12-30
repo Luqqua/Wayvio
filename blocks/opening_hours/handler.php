@@ -322,14 +322,14 @@ if (!function_exists('handleLinkType_opening_hours')) {
                 'array',
                 function ($attribute, $value, $fail) use ($rawOpeningHours, $sanitizedOpeningHours) {
                     if (openingHoursRawHasMoreThanTwoSlots($rawOpeningHours)) {
-                        $fail('Each weekday may contain a maximum of two time slots.');
+                        $fail(__('Each weekday may contain a maximum of two time slots.'));
                         return;
                     }
 
                     foreach (openingHoursDayOrder() as $dayKey) {
                         $dayData = $sanitizedOpeningHours['days'][$dayKey] ?? ['open' => false, 'slots' => []];
                         if ($dayData['open'] && count($dayData['slots']) === 0) {
-                            $fail('Open days require at least one valid HH:MM time slot with an end time after the start time.');
+                            $fail(__('Open days require at least one valid HH:MM time slot with an end time after the start time.'));
                             return;
                         }
                     }
@@ -359,12 +359,5 @@ if (!function_exists('handleLinkType_opening_hours')) {
         ];
 
         return ['rules' => $rules, 'linkData' => $linkData];
-    }
-}
-
-if (!function_exists('handleLinkType')) {
-    function handleLinkType($request, $linkType)
-    {
-        return handleLinkType_opening_hours($request, $linkType);
     }
 }

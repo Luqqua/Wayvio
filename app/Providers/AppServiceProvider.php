@@ -40,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
 
             return $query->count() === 0;
         });
+        Validator::extend('notreserved', function ($attribute, $value): bool {
+            return !isReservedSlug($value);
+        });
         Validator::extend('exturl', function ($attribute, $value, $parameters, $validator) {
             $allowed_schemes = ['http', 'https', 'mailto', 'tel'];
             return in_array(parse_url($value, PHP_URL_SCHEME), $allowed_schemes, true);

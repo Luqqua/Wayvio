@@ -5,14 +5,10 @@
    @stack('wayvio-head')
    @stack('wayvio-head-end')
 </head>
-<body>
+<body @if($hubAppearance->busy ?? false) data-ground="busy" @endif>
    @stack('wayvio-body-start')
-   <div class="container">
-      <div class="row">
-         <div class="column" style="margin-top: 5%">
-            @stack('wayvio-content')
-         </div>
-      </div>
+   <div class="hub-page {{ $hubPageClass ?? '' }}">
+      @stack('wayvio-content')
    </div>
    @stack('wayvio-body-end')
    @include('layouts.autofill-strict-off')

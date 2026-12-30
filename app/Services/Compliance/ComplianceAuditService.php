@@ -193,7 +193,7 @@ class ComplianceAuditService
                 continue;
             }
 
-            if (!$this->isAgreementEnforcementDue($user, $type, $currentVersion)) {
+            if (!$this->isAgreementEnforcementDue($user, $type, $savedVersion, $currentVersion)) {
                 continue;
             }
 
@@ -419,7 +419,8 @@ class ComplianceAuditService
     {
         static $ready = null;
 
-        if ($ready !== null) {
+        // Every test builds its own tables
+        if ($ready !== null && !app()->runningUnitTests()) {
             return $ready;
         }
 
@@ -519,16 +520,19 @@ class ComplianceAuditService
         return in_array(strtolower(trim($agreementType)), self::SUPPORTED_AGREEMENT_TYPES, true);
     }
 
-    private function isAgreementEnforcementDue(User $user, string $agreementType, string $currentVersion): bool
+    private function isAgreementEnforcementDue(User $user, string $agreementType, string $savedVersion, string $currentVersion): bool
     {
+        // The previous version keeps applying without a question until legal:require-current announces the current one.
+        $keepsPreviousVersion = $savedVersion === trim((string) config("legal.agreements.{$agreementType}.previous.version"));
+
         $entry = $this->deferredAgreementEnforcement((int) $user->id, $agreementType);
         if ($entry === null) {
-            return true;
+            return !$keepsPreviousVersion;
         }
 
         $targetVersion = trim((string) ($entry['target_version'] ?? ''));
         if ($targetVersion !== '' && $targetVersion !== $currentVersion) {
-            return true;
+            return !$keepsPreviousVersion;
         }
 
         $enforceAfter = $this->toCarbon($entry['enforce_after'] ?? null);

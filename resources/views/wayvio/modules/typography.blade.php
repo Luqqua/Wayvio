@@ -8,9 +8,9 @@
         --ls-type-profile-title-secondary-line: var(--ls-template-type-profile-title-secondary-line, 1.16);
         --ls-type-profile-title-secondary-weight: var(--ls-template-type-profile-title-secondary-weight, 700);
         --ls-type-profile-description-focus-size: var(--ls-template-type-profile-description-focus-size, clamp(3.1rem, 6.9vw, 5.2rem));
-        --ls-type-profile-description-size: var(--ls-template-type-profile-description-size, clamp(1.2rem, 2.5vw, 1.9rem));
-        --ls-type-profile-description-line: var(--ls-template-type-profile-description-line, 1.28);
-        --ls-type-profile-description-weight: var(--ls-template-type-profile-description-weight, 500);
+        --ls-type-profile-description-size: var(--ls-template-type-profile-description-size, clamp(1rem, 1.6vw, 1.25rem));
+        --ls-type-profile-description-line: var(--ls-template-type-profile-description-line, 1.4);
+        --ls-type-profile-description-weight: var(--ls-template-type-profile-description-weight, 400);
 
         --ls-type-block-title-size: var(--ls-template-type-block-title-size, clamp(1.2rem, 1.08rem + 0.55vw, 1.48rem));
         --ls-type-block-title-line: var(--ls-template-type-block-title-line, 1.16);

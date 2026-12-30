@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 class ReportDeleteCommand extends BaseModCommand
 {
     protected $signature = 'report:delete {report_id} {--force}';
-    protected $description = 'Meldung löschen (Soft-Delete, optional Force-Delete).';
+    protected $description = 'Delete a report (soft delete, with --force for good).';
 
     public function handle(): int
     {
@@ -18,23 +18,23 @@ class ReportDeleteCommand extends BaseModCommand
 
         $report = PageReport::withTrashed()->find((int) $this->argument('report_id'));
         if (!$report) {
-            $this->error('Meldung nicht gefunden.');
+            $this->error('Report not found.');
             return Command::FAILURE;
         }
 
         if ($this->option('force')) {
             $report->forceDelete();
-            $this->info("Meldung #{$report->id} endgültig gelöscht.");
+            $this->info("Report #{$report->id} deleted for good.");
             return Command::SUCCESS;
         }
 
         if ($report->trashed()) {
-            $this->info("Meldung #{$report->id} ist bereits soft-gelöscht.");
+            $this->info("Report #{$report->id} is already deleted.");
             return Command::SUCCESS;
         }
 
         $report->delete();
-        $this->info("Meldung #{$report->id} soft-gelöscht.");
+        $this->info("Report #{$report->id} deleted.");
         return Command::SUCCESS;
     }
 }

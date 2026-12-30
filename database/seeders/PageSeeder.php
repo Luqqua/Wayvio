@@ -336,6 +336,7 @@ class PageSeeder extends Seeder
 <p><strong>Feel free to send us your feedback!</strong></p>
 
 <ul>
+	<li>Join our <a href="https://discord.wayvio.example/">community Discord</a></li>
 	<li>Join the <a href="https://github.com/wayvio/wayvio/discussions">discussion forum</a></li>
 	<li>Request a feature and add it to the <a href="https://github.com/wayvio/wayvio/discussions/49">to-do list</a></li>
 	<li>Write us an <a href="mailto:info@wayvio.example?subject=Inquiry%20about%20Wayvio">email</a></li>

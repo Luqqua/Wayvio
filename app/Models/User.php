@@ -76,6 +76,7 @@ class User extends Authenticatable implements MustVerifyEmail, HasLocalePreferen
         'account_deleted_at' => 'datetime',
         'is_published' => 'boolean',
         'published_at' => 'datetime',
+        'onboarding_checklist_dismissed_at' => 'datetime',
         'analytics_suspended_at' => 'datetime',
         'analytics_pending_deletion_at' => 'datetime',
         'analytics_delete_after_at' => 'datetime',

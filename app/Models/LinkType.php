@@ -59,8 +59,8 @@ class LinkType extends Model
     }
     
         $custom_order = [
-            'predefined',
             'link',
+            'predefined',
             'vcard',
             'email',
             'telephone',

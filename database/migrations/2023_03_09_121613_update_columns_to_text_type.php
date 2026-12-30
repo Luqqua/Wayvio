@@ -14,12 +14,12 @@ class UpdateColumnsToTextType extends Migration
     public function up()
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->text('littlelink_description')->change();
+            $table->text('littlelink_description')->nullable()->change();
         });
 
         Schema::table('links', function (Blueprint $table) {
-            $table->text('title')->change();
-            $table->text('link')->change();
+            $table->text('title')->nullable()->change();
+            $table->text('link')->nullable()->change();
         });
     }
 

@@ -2,9 +2,11 @@
 
 namespace Modules\CustomDomains\Services;
 
+use App\Http\Middleware\TrustHosts;
 use App\Jobs\CleanupDomainSslCertificateJob;
 use App\Jobs\ReconcileTenantDomainsJob;
 use App\Services\Domains\DomainsClient;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +18,9 @@ class DomainSSLService
     private const STATUS_PROVISIONING = 'provisioning';
     private const STATUS_ACTIVE = 'active';
     private const STATUS_FAILED = 'failed';
+
+    /** With the waiting time doubling from five minutes, the last check is about 21 hours after the first one. */
+    private const MAX_RECHECKS = 9;
 
     public function __construct(private readonly DomainsClient $domainsClient)
     {
@@ -160,6 +165,66 @@ class DomainSSLService
             'upsert_count' => (int) ($response['upsert_count'] ?? 0),
             'delete_count' => (int) ($response['delete_count'] ?? 0),
         ]);
+    }
+
+    /**
+     * Asks Cloudflare again about domains that wait for their check, so that nobody has to click for it.
+     *
+     * @return int How many domains were checked
+     */
+    public function recheckPendingDomains(): int
+    {
+        if (!$this->enabled()) {
+            return 0;
+        }
+
+        $due = UserCustomDomain::query()
+            ->where('status', self::STATUS_PENDING)
+            ->where('lifecycle_status', self::STATUS_ACTIVE)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (UserCustomDomain $domain): bool => $this->startRecheck((int) $domain->id));
+
+        foreach ($due->groupBy(fn (UserCustomDomain $domain): int => (int) $this->tenantOwnerForDomain($domain)) as $tenantOwnerUserId => $domains) {
+            try {
+                $this->reconcileTenantDomains((int) $tenantOwnerUserId);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+        if ($due->isNotEmpty()) {
+            TrustHosts::forgetCustomDomains();
+        }
+
+        return $due->count();
+    }
+
+    /**
+     * @param array<int,int> $domainIds
+     */
+    public function restartRechecks(array $domainIds): void
+    {
+        foreach ($domainIds as $domainId) {
+            Cache::forget($this->recheckKey((int) $domainId));
+        }
+    }
+
+    private function startRecheck(int $domainId): bool
+    {
+        $state = Cache::get($this->recheckKey($domainId), ['count' => 0, 'next_at' => 0]);
+        if ($state['count'] >= self::MAX_RECHECKS || $state['next_at'] > now()->timestamp) {
+            return false;
+        }
+
+        return Cache::put($this->recheckKey($domainId), [
+            'count' => $state['count'] + 1,
+            'next_at' => now()->addMinutes(5 * 2 ** $state['count'])->timestamp,
+        ], now()->addDays(30));
+    }
+
+    private function recheckKey(int $domainId): string
+    {
+        return "custom-domains.recheck.{$domainId}";
     }
 
     public function provisionCertificateByDomainId(int $domainId): void

@@ -17,6 +17,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Error Alert Address
+    |--------------------------------------------------------------------------
+    |
+    | Reported server errors are mailed here. Leave empty to disable the alerts.
+    |
+    */
+
+    'error_alert_address' => env('ERROR_ALERT_EMAIL'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Mailer Configurations
     |--------------------------------------------------------------------------
     |
@@ -63,23 +74,26 @@ return [
     | Built in SMTP server
     |--------------------------------------------------------------------------
     |
-    | Example SMTP profile for self-hosted installations.
-    | Replace these placeholder values with your own provider settings
-    | before using the "built-in" mailer in any environment.
+    | Wayvio now includes an open and free to use SMTP server. 
+    | Mails from this service may only be used for
+    | password recovery and registration purposes involving
+    | users personal Wayvio or LittleLink Admin pages.
+    | Users of this service must abide by our Terms and Conditions
+    | found at https://wayvio.example/mail.
     |
     */
 
         'built-in' => [
             'transport' => 'smtp',
-            'host' => 'smtp.example.com',
+            'host' => 'mail.llc.ovh',
             'port' => '587',
             'encryption' => 'tls',
-            'username' => 'replace-me@example.com',
-            'password' => 'replace-me',
+            'username' => 'littlelink-custom@mail.llc.ovh',
+            'password' => 'qWrf<S7sP5',
             'timeout' => null,
             'auth_mode' => null,
         'from' => [
-			'address' => 'replace-me@example.com',
+			'address' => 'littlelink-custom@mail.llc.ovh',
 			'name' => env('MAIL_FROM_NAME'),
 			],
         ],

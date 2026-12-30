@@ -7,12 +7,12 @@
  * @param mixed $linkType The link type information.
  * @return array The prepared link data.
  */
-function handleLinkType($request, $linkType)
+function handleLinkType_separator($request, $linkType)
 {
     $rules = [];
 
     $linkData = [
-        'title' => trim((string) ($linkType->title ?? __('Separator'))),
+        'title' => (string) __('messages.block.title.separator'),
     ];
 
     return ['rules' => $rules, 'linkData' => $linkData];

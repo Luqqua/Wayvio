@@ -9,7 +9,7 @@ html {
   position: relative; width: 100%; max-width: 100%;
   min-height: 100vh; min-height: 100dvh;
   overflow-x: hidden; overflow-x: clip;
-  background-color: #D8C894;
+  background-color: #feceb9;
   overscroll-behavior-x: none;
 }
 
@@ -17,7 +17,7 @@ html::before {
   content: ""; position: fixed;
   top: -220px; right: 0; bottom: -220px; left: 0;
   pointer-events: none; z-index: -3;
-  background: #D8C894;
+  background: #feceb9;
   -webkit-transform: translateZ(0); transform: translateZ(0);
   will-change: transform;
 }
@@ -26,6 +26,7 @@ html::after {
   content: ""; position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
   pointer-events: none; z-index: -2;
+  opacity: .45;
   background: radial-gradient(60% 60% at 30% 35%, oklch(0.96 0.03 75 / 0.9) 0%, transparent 70%),
     conic-gradient(from -10deg at 30% 35%,
       oklch(0.88 0.06 55) 0deg, oklch(0.82 0.10 35) 14deg,
@@ -52,9 +53,10 @@ a, a:hover, a:focus, a:active { color: var(--accentColor); text-decoration: none
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
   body::before {
-    content: ""; position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
+    content: ""; position: fixed;
+    top: -120px; right: 0; bottom: -120px; left: 0;
     pointer-events: none; z-index: -1;
+    opacity: .45;
     background: radial-gradient(60% 60% at 30% 35%, oklch(0.96 0.03 75 / 0.9) 0%, transparent 70%),
     conic-gradient(from -10deg at 30% 35%,
       oklch(0.88 0.06 55) 0deg, oklch(0.82 0.10 35) 14deg,

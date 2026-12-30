@@ -1,86 +1,36 @@
-# Wayvio Public Source Release
+# Wayvio source code
 
-This repository is the public source release of Wayvio.
+This is the source code of the web application behind [wayvio.de](https://wayvio.de), published under the
+[GNU Affero General Public License v3.0 or later](LICENSE).
 
-Wayvio is based on LinkStack and was extensively rebuilt into a SaaS-oriented multi-tenant platform for the hosted Wayvio service at `wayvio.de`.
+Wayvio is a modified version of [LinkStack](https://github.com/LinkStackOrg/LinkStack). It has been changed extensively
+since 2025. This release is dated 2026-12-30.
 
-## Project Status
+## What is not included
 
-This repository contains the public application code published for Wayvio.
+This repository contains the application itself. These parts are not in it:
 
-Important context:
+- separate programs that the application talks to over internal interfaces
+- texts and images that are not program code: logos, screenshots, blog articles and legal texts. The images and articles
+  are replaced by empty placeholders with the same file names, so the application runs without them
+- the operator's contact details, which are replaced by placeholders in `config/legal.php` and `.env.example`
+- compiled files in `public/js` and `public/css`, which `npm run production` creates
 
-- Wayvio started from the LinkStack codebase and was then modified heavily for the Wayvio product and SaaS operations.
-- This public version still contains integration points for internal services used in the hosted Wayvio environment.
-- Some of those internal APIs are not published in this repository.
-- Because of that, this repository should be understood as the public application codebase, but not as a complete one-click reproduction of the production SaaS stack behind `wayvio.de`.
-- The hosted Wayvio environment depends on additional internal services and operational components that are not part of this repository.
+The license covers the source code. It grants no rights to the name "Wayvio" or its logos.
 
-## Public Export Notes
+## Installation
 
-This public export was sanitized before release:
-
-- runtime artifacts, backups, local databases, `vendor/`, `node_modules/`, and real `.env` files are excluded
-- example configuration values and legal contact placeholders were anonymized
-- oversized theme previews, generated public build assets, and sample or user media were reduced or removed to keep the archive upload-friendly
-
-## Local Development Setup
-
-Requirements:
-
-- PHP 8.1+
-- Composer
-- Node.js + npm
-- MySQL or SQLite for local development
-
-Quick start:
+You need PHP 8.3, Composer, Node.js with npm, and MySQL.
 
 ```bash
-cp .env.example .env
+cp .env.example .env    # then enter your database
 composer install
 npm install
+npm run production
 php artisan key:generate
 php artisan migrate
 php artisan db:seed
-npm run prod
 php artisan serve
 ```
 
-Notes:
-
-- This setup is intended for local development and source inspection.
-- If you want to use the installer flow, review `config/installer.php` and the installer routes in `routes/web.php`.
-- Replace all placeholder values in `.env` before any public deployment, especially legal, mail, backup, and API settings.
-- Some features in this public release reference internal APIs that are used for the hosted Wayvio SaaS environment and are not included here.
-- Do not commit real secrets, backups, session files, logs, or generated caches.
-
-## Hosted Service
-
-The production Wayvio service at `wayvio.de` runs on a broader private operating environment than what is published here.
-
-This repository therefore documents and releases the public source side of Wayvio, while some internal SaaS services, APIs, and infrastructure remain unpublished.
-
-## Attribution
-
-Wayvio is based on LinkStack:
-
-- LinkStack repository: `https://github.com/LinkStackOrg/LinkStack`
-- LinkStack project site: `https://linkstack.org`
-
-Wayvio contains substantial modifications on top of that base, including SaaS-oriented multi-tenancy, product-specific workflows, and integrations for the hosted Wayvio platform.
-
-This repository is therefore a derivative public source release built from the LinkStack foundation and extended for the Wayvio product.
-
-## License
-
-Wayvio uses the same license family as LinkStack: `AGPL-3.0-or-later` (GNU Affero General Public License v3.0 or later).
-
-License check for this public export:
-
-- `LICENSE` contains the GNU Affero General Public License v3 text
-- `composer.json` declares `AGPL-3.0-or-later`
-- this matches the current LinkStack repository license listing on GitHub (`AGPL-3.0 license`)
-
-## Security
-
-Report security issues privately through the appropriate deployment contact channel. Do not publish secrets or private vulnerability details in public issues.
+The application reads its legal texts from the folder `../legal_docs`. The file names are in `config/legal.php`.

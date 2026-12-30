@@ -7,24 +7,13 @@ use InvalidArgumentException;
 class InternalAdminActionRegistry
 {
     /**
+     * Only what admin-management offers: the buttons in Admin Ops, the registration gate and the backup page.
+     *
      * @return array<string,array<string,mixed>>
      */
     public function all(): array
     {
         return [
-            'system_status' => [
-                'command' => 'system:status',
-                'params' => [],
-            ],
-            'user_list' => [
-                'command' => 'user:list',
-                'params' => [
-                    'email' => ['artisan' => '--email', 'type' => 'string', 'max' => 191],
-                    'status' => ['artisan' => '--status', 'type' => 'string', 'enum' => ['yes', 'no', 'blocked', 'active']],
-                    'page' => ['artisan' => '--page', 'type' => 'int', 'min' => 1],
-                    'show_email' => ['artisan' => '--show-email', 'type' => 'bool', 'default' => true],
-                ],
-            ],
             'user_view' => [
                 'command' => 'user:view',
                 'params' => [
@@ -35,14 +24,6 @@ class InternalAdminActionRegistry
                 'command' => 'user:links',
                 'params' => [
                     'id' => ['artisan' => 'id', 'type' => 'int', 'required' => true, 'min' => 1],
-                ],
-            ],
-            'hubs_list' => [
-                'command' => 'hubs:list',
-                'params' => [
-                    'agency_user_id' => ['artisan' => '--agency_user_id', 'type' => 'int', 'min' => 1],
-                    'status' => ['artisan' => '--status', 'type' => 'string', 'max' => 32],
-                    'page' => ['artisan' => '--page', 'type' => 'int', 'min' => 1],
                 ],
             ],
             'user_update_state' => [
@@ -59,25 +40,11 @@ class InternalAdminActionRegistry
                     'id' => ['artisan' => 'id', 'type' => 'int', 'required' => true, 'min' => 1],
                 ],
             ],
-            'role_set' => [
-                'command' => 'role:set',
-                'params' => [
-                    'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'role' => ['artisan' => 'role', 'type' => 'string', 'required' => true, 'enum' => ['admin', 'vip', 'user']],
-                ],
-            ],
             'twofactor_disable' => [
                 'command' => 'twofactor:disable',
                 'params' => [
                     'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
                     'force' => ['artisan' => '--force', 'type' => 'bool', 'default' => true],
-                ],
-            ],
-            'link_toggle' => [
-                'command' => 'link:toggle',
-                'params' => [
-                    'link_id' => ['artisan' => 'link_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'action' => ['artisan' => 'action', 'type' => 'string', 'required' => true, 'enum' => ['enable', 'disable']],
                 ],
             ],
             'registration_set' => [
@@ -86,27 +53,11 @@ class InternalAdminActionRegistry
                     'state' => ['artisan' => 'state', 'type' => 'string', 'required' => true, 'enum' => ['enable', 'disable']],
                 ],
             ],
-            'subscription_list' => [
-                'command' => 'subscription:list',
-                'params' => [],
-            ],
-            'subscription_update' => [
-                'command' => 'subscription:update',
-                'params' => [
-                    'id' => ['artisan' => 'id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'plan' => ['artisan' => 'plan', 'type' => 'string', 'required' => true, 'max' => 64],
-                    'months' => ['artisan' => '--months', 'type' => 'int', 'min' => 1],
-                    'hubs' => ['artisan' => '--hubs', 'type' => 'int', 'min' => 1],
-                    'delete' => ['artisan' => '--delete', 'type' => 'string', 'max' => 512],
-                    'strategy' => ['artisan' => '--strategy', 'type' => 'string', 'enum' => ['least_links', 'newest', 'oldest']],
-                    'dry_run' => ['artisan' => '--dry-run', 'type' => 'bool', 'default' => false],
-                ],
-            ],
             'tier_set' => [
                 'command' => 'tier:set',
                 'params' => [
                     'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'tier' => ['artisan' => 'tier', 'type' => 'string', 'required' => true, 'max' => 64],
+                    'tier' => ['artisan' => 'tier', 'type' => 'string', 'required' => true, 'max' => 64, 'enum' => ['free', 'basic', 'pro', 'agency']],
                     'expires' => ['artisan' => '--expires', 'type' => 'string', 'max' => 32],
                     'months' => ['artisan' => '--months', 'type' => 'int', 'min' => 1],
                     'hubs' => ['artisan' => '--hubs', 'type' => 'int', 'min' => 1],
@@ -115,73 +66,10 @@ class InternalAdminActionRegistry
                     'dry_run' => ['artisan' => '--dry-run', 'type' => 'bool', 'default' => false],
                 ],
             ],
-            'partner_activate' => [
-                'command' => 'partners:activate',
-                'params' => [
-                    'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'rate_bps' => ['artisan' => '--rate-bps', 'type' => 'int', 'min' => 1],
-                    'connect' => ['artisan' => '--connect', 'type' => 'string', 'max' => 191],
-                ],
-            ],
-            'partner_deactivate' => [
-                'command' => 'partners:deactivate',
-                'params' => [
-                    'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                ],
-            ],
-            'partner_commissions_approve' => [
-                'command' => 'partners:approve-commissions',
-                'params' => [],
-            ],
-            'partner_payout_prepare' => [
-                'command' => 'partners:payout-prepare',
-                'params' => [
-                    'partner_id' => ['artisan' => 'partner_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'dry_run' => ['artisan' => '--dry-run', 'type' => 'bool', 'default' => false],
-                ],
-            ],
-            'partner_payout_execute' => [
-                'command' => 'partners:payout-execute',
-                'params' => [
-                    'batch_id' => ['artisan' => 'batch_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                ],
-            ],
-            'partner_payout_settle' => [
-                'command' => 'partners:payout-settle',
-                'params' => [
-                    'batch_id' => ['artisan' => 'batch_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'reference' => ['artisan' => '--reference', 'type' => 'string', 'required' => true, 'max' => 191],
-                    'paid_at' => ['artisan' => '--paid-at', 'type' => 'string', 'max' => 64],
-                ],
-            ],
-            'partner_payout_cancel' => [
-                'command' => 'partners:payout-cancel',
-                'params' => [
-                    'batch_id' => ['artisan' => 'batch_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                ],
-            ],
             'analytics_view' => [
                 'command' => 'analytics:view',
                 'params' => [
                     'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                ],
-            ],
-            'report_list' => [
-                'command' => 'report:list',
-                'params' => [
-                    'page' => ['artisan' => '--page', 'type' => 'int', 'min' => 1],
-                    'status' => ['artisan' => '--status', 'type' => 'string', 'max' => 32],
-                    'user_id' => ['artisan' => '--user_id', 'type' => 'int', 'min' => 1],
-                    'with_deleted' => ['artisan' => '--with-deleted', 'type' => 'bool', 'default' => false],
-                ],
-            ],
-            'report_newest' => [
-                'command' => 'report:newest',
-                'params' => [
-                    'page' => ['artisan' => '--page', 'type' => 'int', 'min' => 1],
-                    'status' => ['artisan' => '--status', 'type' => 'string', 'max' => 32],
-                    'user_id' => ['artisan' => '--user_id', 'type' => 'int', 'min' => 1],
-                    'with_deleted' => ['artisan' => '--with-deleted', 'type' => 'bool', 'default' => false],
                 ],
             ],
             'report_user' => [
@@ -212,29 +100,6 @@ class InternalAdminActionRegistry
                     'report_id' => ['artisan' => 'report_id', 'type' => 'int', 'required' => true, 'min' => 1],
                     'comment' => ['artisan' => 'comment', 'type' => 'string', 'max' => 40],
                     'clear' => ['artisan' => '--clear', 'type' => 'bool', 'default' => false],
-                ],
-            ],
-            'template_list' => [
-                'command' => 'template:list',
-                'params' => [],
-            ],
-            'template_assign' => [
-                'command' => 'template:assign',
-                'params' => [
-                    'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'template_id' => ['artisan' => 'template_id', 'type' => 'string', 'required' => true, 'max' => 64],
-                    'variant_id' => ['artisan' => 'variant_id', 'type' => 'string', 'max' => 64],
-                ],
-            ],
-            'theme_list' => [
-                'command' => 'theme:list',
-                'params' => [],
-            ],
-            'theme_assign' => [
-                'command' => 'theme:assign',
-                'params' => [
-                    'user_id' => ['artisan' => 'user_id', 'type' => 'int', 'required' => true, 'min' => 1],
-                    'theme_id' => ['artisan' => 'theme_id', 'type' => 'int', 'required' => true, 'min' => 1],
                 ],
             ],
             'backup_list' => [
@@ -316,21 +181,6 @@ class InternalAdminActionRegistry
                     'snapshot' => ['artisan' => '--snapshot', 'type' => 'string', 'max' => 64],
                     'max_age_hours' => ['artisan' => '--max-age-hours', 'type' => 'int', 'min' => 1],
                     'allow_failed_files' => ['artisan' => '--allow-failed-files', 'type' => 'bool', 'default' => false],
-                ],
-            ],
-            'backup_restore' => [
-                'command' => 'backup:restore',
-                'params' => [
-                    'backup_id' => ['artisan' => 'backup_id', 'type' => 'string', 'required' => true, 'max' => 128],
-                    'disk' => ['artisan' => '--disk', 'type' => 'string', 'max' => 64],
-                    'target' => ['artisan' => '--target', 'type' => 'string', 'max' => 255],
-                ],
-            ],
-            'branding_set_site_asset' => [
-                'command' => 'branding:set-site-asset',
-                'params' => [
-                    'type' => ['artisan' => 'type', 'type' => 'string', 'required' => true, 'enum' => ['logo', 'favicon']],
-                    'source' => ['artisan' => 'source', 'type' => 'string', 'required' => true, 'max' => 255],
                 ],
             ],
         ];

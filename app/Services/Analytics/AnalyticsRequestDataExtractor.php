@@ -18,14 +18,14 @@ class AnalyticsRequestDataExtractor
         if (config('analytics.privacy_mode', true)) {
             return [
                 'ip' => $this->clientIp($request),
-                'referrer' => $request->headers->get('referer'),
+                'referrer' => $this->externalReferrer($request),
                 'utm' => $this->utmParams($request),
             ];
         }
 
         return [
             'ip' => $this->clientIp($request),
-            'referrer' => $request->headers->get('referer'),
+            'referrer' => $this->externalReferrer($request),
             'user_agent' => $request->userAgent(),
             'accept_language' => $request->header('Accept-Language'),
             'path' => '/' . ltrim($request->path(), '/'),
@@ -47,6 +47,31 @@ class AnalyticsRequestDataExtractor
         }
 
         return $request->ip();
+    }
+
+    /**
+     * Clicks within Wayvio and within a customer's domain are no source of
+     * visitors. Of a customer's domain only the called host counts as own, a
+     * website next to it may well link to the page.
+     */
+    protected function externalReferrer(Request $request): ?string
+    {
+        $referrer = $request->headers->get('referer');
+        $host = $this->hostOf($referrer);
+        $platformHost = $this->hostOf(config('app.url'));
+
+        $isOwnHost = $host === $request->getHost()
+            || ($platformHost !== '' && str_ends_with('.' . $host, '.' . $platformHost));
+
+        return $isOwnHost ? null : $referrer;
+    }
+
+    private function hostOf(?string $address): string
+    {
+        $address = trim((string) $address);
+        $url = str_contains($address, '://') ? $address : 'https://' . $address;
+
+        return rtrim(strtolower((string) parse_url($url, PHP_URL_HOST)), '.');
     }
 
     /**

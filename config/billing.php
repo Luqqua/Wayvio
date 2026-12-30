@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Named before a purchase, in this order. Changes only the text: which methods are offered is set in the Stripe dashboard.
+    'payment_methods' => array_map('trim', explode(',', (string) (env('BILLING_PAYMENT_METHODS') ?: 'card'))),
     'notifications' => [
         'enabled' => filter_var(env('BILLING_NOTIFICATION_EMAILS_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'batch_size' => max(1, (int) env('BILLING_NOTIFICATION_BATCH_SIZE', 100)),

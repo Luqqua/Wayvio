@@ -40,10 +40,15 @@ class WorkerR2Client
     {
         $body = Utils::streamFor($stream);
 
-        $response = $this->request()
-            ->withHeaders(['X-Backup-Session' => $this->sessionId])
-            ->withBody($body, 'application/octet-stream')
-            ->put($this->url('/v1/backup/object', ['key' => $key]));
+        try {
+            $response = $this->request()
+                ->withHeaders(['X-Backup-Session' => $this->sessionId])
+                ->withBody($body, 'application/octet-stream')
+                ->put($this->url('/v1/backup/object', ['key' => $key]));
+        } finally {
+            // Sonst schließt Guzzle den Stream, der dem Aufrufer gehört, und dessen fclose() bricht das Backup ab.
+            $body->detach();
+        }
 
         $this->assertSuccess($response, "upload [{$key}]");
     }

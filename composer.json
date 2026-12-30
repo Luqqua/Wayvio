@@ -1,36 +1,36 @@
 {
     "name": "wayvio/wayvio",
     "type": "project",
-    "description": "Public source release of the Wayvio platform, derived from LinkStack and adapted for the hosted Wayvio SaaS product",
+    "description": "Wayvio is a highly customizable link sharing platform",
     "keywords": ["link"],
     "license": "AGPL-3.0-or-later",
     "require": {
-        "php": ">=8.1",
+        "php": ">=8.3",
         "awssat/laravel-visits": "^6.0",
-        "cohensive/oembed": "^0.17",
-        "doctrine/dbal": "^3.0",
+        "dompdf/dompdf": "^3.1",
         "geo-sot/laravel-env-editor": "^2.0",
         "guzzlehttp/guzzle": "^7.4",
+        "jeremykendall/php-domain-parser": "^6.4",
         "jeroendesloovere/vcard": "^1.7",
-        "laravel/framework": "^10.48.29",
+        "laravel/framework": "^13.0",
         "laravel/socialite": "^5.26",
-        "laravel/tinker": "^2.5",
-        "livewire/livewire": "^2.12",
-        "rappasoft/laravel-livewire-tables": "^2.15",
+        "laravel/tinker": "^3.0",
+        "livewire/livewire": "^3.8",
+        "rappasoft/laravel-livewire-tables": "^3.8",
         "simplesoftwareio/simple-qrcode": "~4",
-        "spatie/laravel-backup": "^8.1.5",
-        "stripe/stripe-php": "*",
+        "spatie/laravel-backup": "^10.2",
         "symfony/yaml": "^7.1"
     },
     "require-dev": {
-        "barryvdh/laravel-ide-helper": "^2.12",
+        "barryvdh/laravel-ide-helper": "^3.0",
         "fakerphp/faker": "^1.9.1",
         "laravel-lang/common": "^6.8",
-        "laravel/breeze": "^1.1",
+        "laravel/boost": "^2.0",
+        "laravel/breeze": "^2.0",
         "laravel/sail": "^1.0.1",
         "mockery/mockery": "^1.4.2",
-        "nunomaduro/collision": "^7.11",
-        "phpunit/phpunit": "^10.5",
+        "nunomaduro/collision": "^8.1",
+        "phpunit/phpunit": "^12.0",
         "spatie/laravel-ignition": "^2.8"
     },
     "autoload": {
@@ -52,7 +52,6 @@
     "scripts": {
         "post-update-cmd": [
             "php artisan vendor:publish --tag=laravel-assets --ansi --force",
-            "php artisan lang:update",
             "@php -r \"if(!is_dir('storage/app')) mkdir('storage/app', 0777, true); touch('storage/app/ISINSTALLED');\""
         ],
         "post-autoload-dump": [

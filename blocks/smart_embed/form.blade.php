@@ -30,62 +30,22 @@
     ];
 @endphp
 
-<div class="p-3 rounded border bg-white">
-    <label for="smart-embed-service" class="form-label">{{ __('messages.smart_embed.editor.service') }}</label>
-    <select id="smart-embed-service" name="embed_service" class="form-control" required>
+<x-field :label="__('messages.smart_embed.editor.service')" for="smart-embed-service" :error="$errors->first('embed_service')">
+    <select id="smart-embed-service" name="embed_service" class="form-select" required>
         @foreach($serviceOptions as $value => $label)
             <option value="{{ $value }}" @selected($selectedService === $value)>{{ $label }}</option>
         @endforeach
     </select>
-    @error('embed_service')
-        <small class="text-danger d-block mt-1">{{ $message }}</small>
-    @enderror
+</x-field>
 
-    <label for="smart-embed-url" class="form-label mt-3">{{ __('messages.smart_embed.editor.external_url') }}</label>
-    <input
-        id="smart-embed-url"
-        type="text"
-        name="embed_source_url"
-        value="{{ $embedSourceUrl }}"
-        class="form-control"
-        placeholder="https://"
-        autocomplete="new-password"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        aria-autocomplete="none"
-        inputmode="url"
-        data-lpignore="true"
-        data-1p-ignore="true"
-        required
-        readonly
-        onfocus="this.removeAttribute('readonly')"
-        onpointerdown="this.removeAttribute('readonly')"
-        ontouchstart="this.removeAttribute('readonly')"
-        onblur="this.setAttribute('readonly','readonly')"
-    />
-    <small id="smart-embed-example" class="text-muted d-block mt-1"></small>
-    @error('embed_source_url')
-        <small class="text-danger d-block mt-1">{{ $message }}</small>
-    @enderror
+<x-field :label="__('messages.smart_embed.editor.external_url')" for="smart-embed-url" :error="$errors->first('embed_source_url')">
+    <input type="text" id="smart-embed-url" name="embed_source_url" value="{{ $embedSourceUrl }}" class="form-control" placeholder="https://" inputmode="url" aria-describedby="smart-embed-example" required>
+    <div id="smart-embed-example" class="form-text text-break"></div>
+</x-field>
 
-    <label for="smart-embed-title" class="form-label mt-3">{{ __('messages.common.internal_title') }}</label>
-    <small class="text-muted d-block mb-1">
-        {{ __('messages.common.internal_title_hint') }}
-    </small>
-    <input
-        id="smart-embed-title"
-        type="text"
-        name="internal_title"
-        value="{{ $internalTitle }}"
-        class="form-control"
-        maxlength="120"
-        placeholder="{{ __('messages.smart_embed.editor.internal_title_placeholder') }}"
-    />
-    @error('internal_title')
-        <small class="text-danger d-block mt-1">{{ $message }}</small>
-    @enderror
-</div>
+<x-field :label="__('messages.common.internal_title')" for="smart-embed-title" :hint="__('messages.common.internal_title_hint')" :error="$errors->first('internal_title')">
+    <input type="text" id="smart-embed-title" name="internal_title" value="{{ $internalTitle }}" class="form-control" maxlength="120" placeholder="{{ __('messages.smart_embed.editor.internal_title_placeholder') }}" aria-describedby="smart-embed-title-hint">
+</x-field>
 
 <script>
 (function () {

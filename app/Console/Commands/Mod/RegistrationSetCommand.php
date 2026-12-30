@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 class RegistrationSetCommand extends BaseModCommand
 {
     protected $signature = 'registration:set {state : enable|disable}';
-    protected $description = 'Aktiviert oder deaktiviert die öffentliche Nutzer-Registrierung.';
+    protected $description = 'Enable or disable the public registration.';
 
     public function handle(): int
     {
@@ -20,7 +20,7 @@ class RegistrationSetCommand extends BaseModCommand
 
         $enabled = $this->normalizeState((string) $this->argument('state'));
         if ($enabled === null) {
-            $this->error('Ungültiger state. Erlaubt: enable|disable.');
+            $this->error('Invalid state. Allowed: enable|disable.');
             return Command::FAILURE;
         }
 

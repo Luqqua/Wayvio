@@ -35,33 +35,33 @@ if(config('advanced-config.forgot_password_url') != '') {
 Route::post('/validate-handle', [RegisteredUserController::class, 'validateHandle'])
     ->middleware(['guest', 'throttle:auth-validate-handle']);
 Route::get($register, [RegisteredUserController::class, 'create'])
-    ->middleware(['guest','max.users','throttle:auth-register-form'])
+    ->middleware(['guest','max.users','throttle:auth-register-form','plain.input'])
     ->name('register');
 
 Route::post($register, [RegisteredUserController::class, 'store'])
-    ->middleware(['guest','max.users','throttle:auth-register-submit']);
+    ->middleware(['guest','max.users','throttle:auth-register-submit','plain.input']);
 
 Route::get($login, [AuthenticatedSessionController::class, 'create'])
                 ->middleware('guest')
                 ->name('login');
 
 Route::post($login, [AuthenticatedSessionController::class, 'store'])
-                ->middleware(['guest','throttle:auth-login-submit']);
+                ->middleware(['guest','throttle:auth-login-submit','plain.input']);
 
 Route::get( $forgot_password, [PasswordResetLinkController::class, 'create'])
                 ->middleware(['guest','throttle:auth-password-request-form'])
                 ->name('password.request');
 
 Route::post( $forgot_password, [PasswordResetLinkController::class, 'store'])
-                ->middleware(['guest','throttle:auth-password-email'])
+                ->middleware(['guest','throttle:auth-password-email','plain.input'])
                 ->name('password.email');
 
 Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])
-                ->middleware('guest')
+                ->middleware(['guest', 'plain.input'])
                 ->name('password.reset');
 
 Route::post('/reset-password', [NewPasswordController::class, 'store'])
-                ->middleware(['guest', 'throttle:auth-password-update'])
+                ->middleware(['guest', 'throttle:auth-password-update','plain.input'])
                 ->name('password.update');
 
 Route::get('/verify-email', [EmailVerificationPromptController::class, '__invoke'])
@@ -69,7 +69,7 @@ Route::get('/verify-email', [EmailVerificationPromptController::class, '__invoke
                 ->name('verification.notice');
 
 Route::get('/verify-email/{id}/{hash}', [VerifyEmailController::class, '__invoke'])
-                ->middleware(['auth', 'twofactor', 'signed', 'throttle:auth-email-verify-link'])
+                ->middleware(['throttle:auth-email-verify-link'])
                 ->name('verification.verify');
 
 Route::post('/email/verification-notification', [EmailVerificationNotificationController::class, 'store'])

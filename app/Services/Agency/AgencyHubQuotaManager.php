@@ -5,7 +5,10 @@ namespace App\Services\Agency;
 use App\Models\AgencyHub;
 use App\Models\Link;
 use App\Models\User;
+use App\Services\Billing\BillingClient;
+use App\Services\Exceptions\ActiveStripeSubscriptionException;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -16,7 +19,7 @@ use Modules\Tiers\Services\TierResolver;
 class AgencyHubQuotaManager
 {
     public const MIN_AGENCY_HUBS = 2;
-    public const MAX_AGENCY_HUBS = 15;
+    public const MAX_AGENCY_HUBS = 100;
 
     public const STRATEGY_LEAST_LINKS = 'least_links';
     public const STRATEGY_NEWEST = 'newest';
@@ -41,6 +44,17 @@ class AgencyHubQuotaManager
         return max(self::minAgencyHubs(), (int) config('tiers.agency.max_hubs', self::MAX_AGENCY_HUBS));
     }
 
+    public static function maxBillingAgencyHubs(): int
+    {
+        return max(
+            self::minAgencyHubs(),
+            min(
+                self::maxAgencyHubs(),
+                (int) config('tiers.agency.billing_max_hubs', min(10, self::maxAgencyHubs()))
+            )
+        );
+    }
+
     public static function clampAgencyHubs(?int $value, ?int $fallback = null): int
     {
         $min = self::minAgencyHubs();
@@ -50,8 +64,10 @@ class AgencyHubQuotaManager
         return max($min, min($max, (int) $resolved));
     }
 
-    public function __construct(private readonly TierResolver $tierResolver)
-    {
+    public function __construct(
+        private readonly TierResolver $tierResolver,
+        private readonly BillingClient $billingClient,
+    ) {
     }
 
     /**
@@ -67,6 +83,8 @@ class AgencyHubQuotaManager
         string $strategy = self::STRATEGY_LEAST_LINKS,
         bool $dryRun = false,
     ): array {
+        $this->assertNoActiveStripeSubscription($user);
+
         $strategy = $this->normalizeStrategy($strategy);
         $targetIsAgency = $this->isAgencyTier($targetTier);
         $subscription = UserSubscription::query()->where('user_id', $user->id)->first();
@@ -101,6 +119,21 @@ class AgencyHubQuotaManager
             'tier_id' => $targetTier->id,
             'expires_at' => $expiresAt,
         ];
+        if ($this->supportsStripeOverrideCleanupColumns()) {
+            // A manual override always leaves the user with no active Stripe subscription
+            // (enforced above). Clear the stale subscription reference so the billing
+            // microservice's Stripe resync can't pull the old (expired) period end back in.
+            // stripe_status is cleared too: once there's no linked subscription, any leftover
+            // status (e.g. a stale "canceled"/"active") no longer describes anything real and
+            // just misleads admin views. stripe_customer_id is intentionally kept: checkout
+            // reuses the existing customer by this id instead of creating a duplicate.
+            $updates['stripe_subscription_id'] = null;
+            $updates['stripe_status'] = null;
+            $updates['cancel_at_period_end'] = false;
+            $updates['cancel_at'] = null;
+            $updates['pending_tier_id'] = null;
+            $updates['pending_hub_slots_included'] = null;
+        }
         if ($this->supportsHubColumns()) {
             $updates['hub_slots_included'] = $targetIsAgency ? $targetSlots : null;
             $updates['hub_slots_addon'] = $targetIsAgency ? max(0, (int) ($subscription?->hub_slots_addon ?? 0)) : 0;
@@ -243,6 +276,34 @@ class AgencyHubQuotaManager
             'inventory' => $inventory->values()->all(),
             'victims' => $victims->values()->all(),
         ];
+    }
+
+    /**
+     * A manual tier override only stays in effect until the next Stripe sync (dashboard
+     * refresh or the daily billing:reconcile-check) pulls the real subscription state back
+     * in — for an active subscription that resync will eventually revert the override. Block
+     * the override up front instead of letting it silently unravel later.
+     */
+    protected function assertNoActiveStripeSubscription(User $user): void
+    {
+        if (!$this->billingClient->enabled()) {
+            return;
+        }
+
+        $state = $this->billingClient->subscriptionState($user->id, $user->id, true);
+        if ($state === null) {
+            throw new ActiveStripeSubscriptionException(
+                'The Stripe status could not be checked. Please try again.'
+            );
+        }
+
+        $status = strtolower(trim((string) Arr::get($state, 'subscription.stripe_status', '')));
+        if (!in_array($status, ['', 'canceled', 'incomplete_expired'], true)) {
+            throw new ActiveStripeSubscriptionException(
+                "User #{$user->id} has an active Stripe subscription (status={$status}). Change the tier in ".
+                'the billing portal or checkout, not by hand.'
+            );
+        }
     }
 
     protected function isAgencyTier(Tier $tier): bool
@@ -401,5 +462,23 @@ class AgencyHubQuotaManager
             && Schema::hasColumn('user_subscriptions', 'hub_slots_addon');
 
         return $supports;
+    }
+
+    protected function supportsStripeOverrideCleanupColumns(): bool
+    {
+        // Deliberately not cached in a static (unlike supportsHubColumns() above): this is
+        // called at most once per manual tier override — an infrequent admin action — and a
+        // process-lifetime cache risks going stale across requests/tests in the same PHP
+        // process if the schema differs between them.
+        if (!Schema::hasTable('user_subscriptions')) {
+            return false;
+        }
+
+        return Schema::hasColumn('user_subscriptions', 'stripe_subscription_id')
+            && Schema::hasColumn('user_subscriptions', 'stripe_status')
+            && Schema::hasColumn('user_subscriptions', 'cancel_at_period_end')
+            && Schema::hasColumn('user_subscriptions', 'cancel_at')
+            && Schema::hasColumn('user_subscriptions', 'pending_tier_id')
+            && Schema::hasColumn('user_subscriptions', 'pending_hub_slots_included');
     }
 }

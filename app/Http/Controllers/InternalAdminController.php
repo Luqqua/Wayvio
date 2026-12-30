@@ -116,9 +116,29 @@ class InternalAdminController extends Controller
             $accountPendingDeletion = DB::table('users')->whereNotNull('account_delete_after_at')->whereNull('account_deleted_at')->count();
             $paymentFailed = DB::table('user_subscriptions')->whereNotNull('payment_failed_at')->count();
 
+            $stripeBackedByStatusRows = DB::table('user_subscriptions')
+                ->whereNotNull('stripe_subscription_id')
+                ->where('stripe_subscription_id', '<>', '')
+                ->selectRaw('stripe_status, COUNT(*) as cnt')
+                ->groupBy('stripe_status')
+                ->get();
+
+            $stripeBackedActive = 0;
+            $stripeBackedExpired = 0;
+            foreach ($stripeBackedByStatusRows as $row) {
+                $status = $row->stripe_status ?? 'none';
+                if (in_array($status, ['active', 'trialing'], true)) {
+                    $stripeBackedActive += (int) $row->cnt;
+                } else {
+                    $stripeBackedExpired += (int) $row->cnt;
+                }
+            }
+
             return [
                 'total' => $total,
                 'stripe_backed' => $stripeBacked,
+                'stripe_backed_active' => $stripeBackedActive,
+                'stripe_backed_expired' => $stripeBackedExpired,
                 'internal_manual' => $internalManual,
                 'by_local_status' => $byStatus,
                 'by_stripe_status' => $byStatus,

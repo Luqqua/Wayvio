@@ -24,7 +24,7 @@ class BillingClient
             '/api/billing/checkout-session',
             $payload,
             [],
-            false,
+            true,
             $this->operationTimeout('checkout_timeout', 10.0),
             $actorUserId
         );
@@ -218,7 +218,7 @@ class BillingClient
             $decoded = $response->json();
             return is_array($decoded) ? $decoded : null;
         } catch (Throwable $e) {
-            Log::debug('Billing internal API unavailable', [
+            Log::warning('Billing internal API unavailable', [
                 'path' => $path,
                 'message' => $e->getMessage(),
                 'exception' => $e::class,

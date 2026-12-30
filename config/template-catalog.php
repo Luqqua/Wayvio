@@ -7,11 +7,21 @@ return [
     // Security: only templates declared here are selectable/assignable.
     'include_uncatalogued' => false,
 
+    /*
+    | Colours of a template on the public hub, measured in the rendered theme:
+    | tones    background colours behind the cards. The card colours are worked out from them and the text colour.
+    | pattern  cards cover the background, because it has a pattern.
+    | busy     the pattern is strong, so headings, text, outlined buttons and the footer get a surface as well.
+    | A variant may bring its own tones and design_defaults.
+    |
+    | custom_buttons => false fixes the text, accent and button colours. Dark templates, templates with solid buttons
+    | and templates with a strong colour all over need it: new accounts start with black, which must stay readable.
+    */
     'templates' => [
         'wayvio' => [
             'theme' => 'Wayvio',
             'label' => 'Wayvio Style',
-            'description' => 'Wayvio base design — customisable colours, fonts and buttons.',
+            'description' => 'Wayvio base design — customisable colours and buttons.',
             'order' => 1,
             'enabled' => true,
             'capabilities' => [
@@ -21,9 +31,10 @@ return [
                 'solid_background' => true,
                 'gradient'         => true,
                 'overlay'          => true,
-                'custom_icons'     => true,
                 'dynamic_contrast' => true,
             ],
+            'design_defaults' => ['text_accent_color' => '#000000', 'button_style' => 'outline', 'button_text_color' => '#000000', 'button_background_color' => 'transparent', 'button_border_color' => '#000000'],
+            'tones' => ['#76C5BD', '#96DDD6', '#DBEFEE'],
             'variants' => [
                 'default' => [
                     'label'   => 'Teal',
@@ -47,6 +58,72 @@ return [
                 ],
             ],
         ],
+        'mist' => [
+            'theme' => 'Mist',
+            'label' => 'Mist',
+            'description' => 'Calm template in a cool light grey.',
+            'order' => 20,
+            'enabled' => true,
+            'capabilities' => [
+                'header'           => true,
+                'custom_buttons'   => false,
+                'background_image' => false,
+                'solid_background' => false,
+                'gradient'         => false,
+                'overlay'          => false,
+                'dynamic_contrast' => false,
+            ],
+            'design_defaults' => ['text_accent_color' => '#1D2935', 'button_style' => 'solid', 'button_text_color' => '#FFFFFF', 'button_background_color' => '#1D2935', 'button_border_color' => '#1D2935'],
+            'tones' => ['#F3F6F7', '#E8ECF0'],
+            'variants' => [
+                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#E4E9ED', '#1D2935']],
+            ],
+            'default_variant_id' => 'default',
+        ],
+        'navy' => [
+            'theme' => 'Navy',
+            'label' => 'Navy',
+            'description' => 'Calm template in a deep blue.',
+            'order' => 30,
+            'enabled' => true,
+            'capabilities' => [
+                'header'           => true,
+                'custom_buttons'   => false,
+                'background_image' => false,
+                'solid_background' => false,
+                'gradient'         => false,
+                'overlay'          => false,
+                'dynamic_contrast' => false,
+            ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#1B304E', '#14253E'],
+            'variants' => [
+                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#12223A', '#FFFFFF']],
+            ],
+            'default_variant_id' => 'default',
+        ],
+        'sage' => [
+            'theme' => 'Sage',
+            'label' => 'Sage',
+            'description' => 'Calm template in a muted grey green.',
+            'order' => 40,
+            'enabled' => true,
+            'capabilities' => [
+                'header'           => true,
+                'custom_buttons'   => false,
+                'background_image' => false,
+                'solid_background' => false,
+                'gradient'         => false,
+                'overlay'          => false,
+                'dynamic_contrast' => false,
+            ],
+            'design_defaults' => ['text_accent_color' => '#20332A', 'button_style' => 'solid', 'button_text_color' => '#FFFFFF', 'button_background_color' => '#20332A', 'button_border_color' => '#20332A'],
+            'tones' => ['#E4EAE3', '#D8E0D8'],
+            'variants' => [
+                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#D3DCD3', '#20332A']],
+            ],
+            'default_variant_id' => 'default',
+        ],
         'paper' => [
             'theme' => 'Paper',
             'label' => 'Paper',
@@ -66,26 +143,36 @@ return [
                     'label' => 'Bordeaux',
                     'css' => 'variants/bordeaux.css',
                     'swatches' => ['#7A3643', '#FFFFFF'],
+                    'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+                    'tones' => ['#320A0F'],
                 ],
                 'teal' => [
                     'label' => 'Teal',
                     'css' => 'variants/teal.css',
                     'swatches' => ['#1E7C76', '#FFFFFF'],
+                    'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+                    'tones' => ['#03342F'],
                 ],
                 'pastel' => [
                     'label' => 'Pastel',
                     'css' => 'variants/pastel.css',
                     'swatches' => ['#F3DCC8', '#000000'],
+                    'design_defaults' => ['text_accent_color' => '#000000', 'button_style' => 'outline', 'button_text_color' => '#000000', 'button_background_color' => 'transparent', 'button_border_color' => '#000000'],
+                    'tones' => ['#B08E74', '#D3AD8F'],
                 ],
                 'dark-gray' => [
                     'label' => 'Dark Gray',
                     'css' => 'variants/dark-gray.css',
                     'swatches' => ['#6F7379', '#FFFFFF'],
+                    'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+                    'tones' => ['#2A2D31'],
                 ],
                 'light-gray' => [
                     'label' => 'Light Gray',
                     'css' => 'variants/light-gray.css',
                     'swatches' => ['#F7F7F3', '#000000'],
+                    'design_defaults' => ['text_accent_color' => '#000000', 'button_style' => 'outline', 'button_text_color' => '#000000', 'button_background_color' => 'transparent', 'button_border_color' => '#000000'],
+                    'tones' => ['#C3C3BC', '#DADAD3'],
                 ],
             ],
             'default_variant_id' => 'default',
@@ -108,6 +195,7 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#0F3D3E', 'button_style' => 'outline', 'button_text_color' => '#0F3D3E', 'button_background_color' => 'transparent', 'button_border_color' => '#0F3D3E'],
+            'tones' => ['#F2D9C2', '#F7EDDF', '#F8F1E7'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5EEE6', '#0F3D3E', '#C05A2A']],
             ],
@@ -129,6 +217,7 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#145A32', 'button_style' => 'outline', 'button_text_color' => '#145A32', 'button_background_color' => 'transparent', 'button_border_color' => '#145A32'],
+            'tones' => ['#ACDDAB', '#CAE1BF', '#F3F2EB'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5F3EC', '#145A32', '#B5451B']],
             ],
@@ -149,9 +238,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => true,
             ],
-            'design_defaults' => ['text_accent_color' => '#B33000', 'button_style' => 'outline', 'button_text_color' => '#B33000', 'button_background_color' => 'transparent', 'button_border_color' => '#B33000'],
+            'design_defaults' => ['text_accent_color' => '#8F2600', 'button_style' => 'outline', 'button_text_color' => '#8F2600', 'button_background_color' => 'transparent', 'button_border_color' => '#8F2600'],
+            'tones' => ['#F0B9A3', '#F2EEE6'],
             'variants' => [
-                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5EEE4', '#B33000', '#224488']],
+                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5EEE4', '#8F2600', '#224488']],
             ],
             'default_variant_id' => 'default',
         ],
@@ -171,6 +261,9 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#3B3020', 'button_style' => 'outline', 'button_text_color' => '#3B3020', 'button_background_color' => 'transparent', 'button_border_color' => '#3B3020'],
+            'tones' => ['#F0EBE3'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0EAE0', '#3B3020', '#8B3000']],
             ],
@@ -192,6 +285,9 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#8B3000', 'button_style' => 'outline', 'button_text_color' => '#8B3000', 'button_background_color' => 'transparent', 'button_border_color' => '#8B3000'],
+            'tones' => ['#F6E7E0'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0E4D8', '#8B3000', '#1A2A6C']],
             ],
@@ -213,6 +309,8 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#5C3D1E', 'button_style' => 'outline', 'button_text_color' => '#5C3D1E', 'button_background_color' => 'transparent', 'button_border_color' => '#5C3D1E'],
+            'tones' => ['#F6E4CF'],
+            'pattern' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F2EDE4', '#5C3D1E', '#2B5016']],
             ],
@@ -226,16 +324,17 @@ return [
             'enabled' => true,
             'capabilities' => [
                 'header'           => true,
-                'custom_buttons'   => true,
+                'custom_buttons'   => false,
                 'background_image' => false,
                 'solid_background' => false,
                 'gradient'         => false,
                 'overlay'          => false,
-                'dynamic_contrast' => true,
+                'dynamic_contrast' => false,
             ],
-            'design_defaults' => ['text_accent_color' => '#8B4500', 'button_style' => 'outline', 'button_text_color' => '#8B4500', 'button_background_color' => 'transparent', 'button_border_color' => '#8B4500'],
+            'design_defaults' => ['text_accent_color' => '#7D3E00', 'button_style' => 'outline', 'button_text_color' => '#7D3E00', 'button_background_color' => 'transparent', 'button_border_color' => '#7D3E00'],
+            'tones' => ['#FEBFAA', '#FCCAB3', '#FDD8C3'],
             'variants' => [
-                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0E4C8', '#8B4500', '#1A3C6C']],
+                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0E4C8', '#7D3E00', '#1A3C6C']],
             ],
             'default_variant_id' => 'default',
         ],
@@ -255,29 +354,10 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#1B3A4B', 'button_style' => 'outline', 'button_text_color' => '#1B3A4B', 'button_background_color' => 'transparent', 'button_border_color' => '#1B3A4B'],
+            'tones' => ['#F6EBDB'],
+            'pattern' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F4EFE6', '#1B3A4B', '#7B3F00']],
-            ],
-            'default_variant_id' => 'default',
-        ],
-        'cross' => [
-            'theme' => 'Cross',
-            'label' => 'Crosshatch',
-            'description' => 'Layered diagonal hatch lines — hand-drawn print look.',
-            'order' => 180,
-            'enabled' => true,
-            'capabilities' => [
-                'header'           => true,
-                'custom_buttons'   => true,
-                'background_image' => false,
-                'solid_background' => false,
-                'gradient'         => false,
-                'overlay'          => false,
-                'dynamic_contrast' => true,
-            ],
-            'design_defaults' => ['text_accent_color' => '#3A2A10', 'button_style' => 'outline', 'button_text_color' => '#3A2A10', 'button_background_color' => 'transparent', 'button_border_color' => '#3A2A10'],
-            'variants' => [
-                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0EAE0', '#3A2A10', '#0F3D3E']],
             ],
             'default_variant_id' => 'default',
         ],
@@ -297,6 +377,9 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#8E2A21', 'button_style' => 'outline', 'button_text_color' => '#8E2A21', 'button_background_color' => 'transparent', 'button_border_color' => '#8E2A21'],
+            'tones' => ['#F6EFE5'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5F2E8', '#C0392B', '#2471A3']],
             ],
@@ -318,6 +401,7 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#2C3E50', 'button_style' => 'outline', 'button_text_color' => '#2C3E50', 'button_background_color' => 'transparent', 'button_border_color' => '#2C3E50'],
+            'tones' => ['#E1D5CC', '#F3E9DC', '#F9F2E8'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F5F0E8', '#2C3E50', '#A04020']],
             ],
@@ -329,16 +413,21 @@ return [
             'description' => 'Bold oversized checkerboard in maroon and cream.',
             'order' => 230,
             'enabled' => true,
+            // Retired: profile text is not reliably legible on the background; existing pages keep it, new pages cannot pick it
+            'selectable' => false,
             'capabilities' => [
                 'header'           => true,
-                'custom_buttons'   => true,
+                'custom_buttons'   => false,
                 'background_image' => false,
                 'solid_background' => false,
                 'gradient'         => false,
                 'overlay'          => false,
-                'dynamic_contrast' => true,
+                'dynamic_contrast' => false,
             ],
             'design_defaults' => ['text_accent_color' => '#F0E8D8', 'button_style' => 'outline', 'button_text_color' => '#F0E8D8', 'button_background_color' => 'transparent', 'button_border_color' => '#F0E8D8'],
+            'tones' => ['#630A10'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#6B2020', '#F0E8D8', '#FFFFFF']],
             ],
@@ -352,14 +441,15 @@ return [
             'enabled' => true,
             'capabilities' => [
                 'header'           => true,
-                'custom_buttons'   => true,
+                'custom_buttons'   => false,
                 'background_image' => false,
                 'solid_background' => false,
                 'gradient'         => false,
                 'overlay'          => false,
-                'dynamic_contrast' => true,
+                'dynamic_contrast' => false,
             ],
             'design_defaults' => ['text_accent_color' => '#1A3A6C', 'button_style' => 'outline', 'button_text_color' => '#1A3A6C', 'button_background_color' => 'transparent', 'button_border_color' => '#1A3A6C'],
+            'tones' => ['#7FD3F9', '#DBE6D9', '#F7F2E3'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#C8D8F0', '#1A3A6C', '#C05A20']],
             ],
@@ -381,6 +471,7 @@ return [
                 'dynamic_contrast' => true,
             ],
             'design_defaults' => ['text_accent_color' => '#4A3520', 'button_style' => 'outline', 'button_text_color' => '#4A3520', 'button_background_color' => 'transparent', 'button_border_color' => '#4A3520'],
+            'tones' => ['#E2CAB3', '#F8E4CA'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#EDE8DC', '#4A3520', '#0F3D3E']],
             ],
@@ -404,6 +495,8 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'solid', 'button_text_color' => '#000000', 'button_background_color' => '#FFFFFF', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#05060C', '#0A0D15', '#1C273C'],
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#181226', '#E8DFC8']],
             ],
@@ -424,6 +517,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'solid', 'button_text_color' => '#000000', 'button_background_color' => '#FFFFFF', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#1D2439'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#0E0C1C', '#F1E8D8']],
             ],
@@ -444,28 +541,12 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#14130F', 'button_style' => 'solid', 'button_text_color' => '#FFFFFF', 'button_background_color' => '#14130F', 'button_border_color' => '#14130F'],
+            'tones' => ['#F1EADC'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#EEE8DC', '#14130F']],
-            ],
-            'default_variant_id' => 'default',
-        ],
-        'glass' => [
-            'theme' => 'Glass',
-            'label' => 'Stained Glass',
-            'description' => 'Vivid conic wedges with dark leading lines.',
-            'order' => 300,
-            'enabled' => true,
-            'capabilities' => [
-                'header'           => true,
-                'custom_buttons'   => false,
-                'background_image' => false,
-                'solid_background' => false,
-                'gradient'         => false,
-                'overlay'          => false,
-                'dynamic_contrast' => false,
-            ],
-            'variants' => [
-                'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#2A1840', '#F3EFE7']],
             ],
             'default_variant_id' => 'default',
         ],
@@ -484,6 +565,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#14130F', 'button_style' => 'solid', 'button_text_color' => '#F3EFE7', 'button_background_color' => '#14130F', 'button_border_color' => '#14130F'],
+            'tones' => ['#F6E8D8'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0EBE0', '#14130F']],
             ],
@@ -504,6 +589,9 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#002E53'],
+            'pattern' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#1A1830', '#BFE0F5']],
             ],
@@ -524,6 +612,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#000000', 'button_style' => 'solid', 'button_text_color' => '#000000', 'button_background_color' => '#FFFFFF', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#B58EB5'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#606070', '#FFFFFF']],
             ],
@@ -535,6 +627,8 @@ return [
             'description' => 'Hot blurred blobs over deep magenta — lava lamp effect.',
             'order' => 370,
             'enabled' => true,
+            // Retired: profile text is not reliably legible on the background; existing pages keep it, new pages cannot pick it
+            'selectable' => false,
             'capabilities' => [
                 'header'           => true,
                 'custom_buttons'   => false,
@@ -544,6 +638,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'outline', 'button_text_color' => '#FFFFFF', 'button_background_color' => 'transparent', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#5F0770'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#1E0A18', '#FFE3D2']],
             ],
@@ -564,6 +662,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#3A0E0A', 'button_style' => 'solid', 'button_text_color' => '#F3EFE7', 'button_background_color' => '#3A0E0A', 'button_border_color' => '#3A0E0A'],
+            'tones' => ['#F5E1CC'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#F0E8DC', '#3A0E0A']],
             ],
@@ -584,6 +686,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#14130F', 'button_style' => 'solid', 'button_text_color' => '#F3EFE7', 'button_background_color' => '#14130F', 'button_border_color' => '#14130F'],
+            'tones' => ['#FAE5C3'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#EDE4D0', '#14130F']],
             ],
@@ -604,6 +710,10 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#FFFFFF', 'button_style' => 'solid', 'button_text_color' => '#1A0628', 'button_background_color' => '#FFFFFF', 'button_border_color' => '#FFFFFF'],
+            'tones' => ['#B25B4B'],
+            'pattern' => true,
+            'busy' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#8020A0', '#FFFFFF']],
             ],
@@ -624,6 +734,9 @@ return [
                 'overlay'          => false,
                 'dynamic_contrast' => false,
             ],
+            'design_defaults' => ['text_accent_color' => '#000000', 'button_style' => 'outline', 'button_text_color' => '#000000', 'button_background_color' => 'transparent', 'button_border_color' => '#000000'],
+            'tones' => ['#DDC52B'],
+            'pattern' => true,
             'variants' => [
                 'default' => ['label' => 'Default', 'css' => null, 'swatches' => ['#6A9010', '#14130F']],
             ],

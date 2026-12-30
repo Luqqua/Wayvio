@@ -136,6 +136,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Email Verification
+    |--------------------------------------------------------------------------
+    |
+    | The expire time is the number of minutes that a signed email
+    | verification link stays valid before the user has to request a new one.
+    |
+    */
+
+    'verification' => [
+        'expire' => 30,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |

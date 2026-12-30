@@ -3,6 +3,7 @@
 namespace Modules\CustomDomains\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\TrustHosts;
 use App\Models\AgencyHub;
 use App\Models\UserData;
 use App\Services\Agency\AgencyHubContext;
@@ -18,7 +19,10 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\CustomDomains\Models\UserCustomDomain;
+use Modules\CustomDomains\Services\DomainSSLService;
 use Modules\Tiers\Services\SubscriptionManager;
+use Pdp\Rules as PublicSuffixRules;
+use Throwable;
 
 class CustomDomainController extends Controller
 {
@@ -33,8 +37,64 @@ class CustomDomainController extends Controller
     protected function guardTier($user): void
     {
         if (!$this->subscriptionManager->featureEnabled($user, 'domains.custom_domain')) {
-            abort(403, 'Custom domains are not enabled for your tier');
+            abort(403, __('No custom domain is active for this account on the current tier.'));
         }
+    }
+
+    private static ?PublicSuffixRules $publicSuffixRules = null;
+
+    /**
+     * A CNAME record cannot be placed at a zone apex, so bare root domains
+     * (e.g. example.com) can never be verified through this feature — only
+     * subdomains (www.example.com, creator.example.com, ...) can.
+     *
+     * Fails closed: if the public suffix list can't be resolved, the domain
+     * is treated as an apex domain so it gets rejected rather than silently
+     * accepted.
+     */
+    protected function isApexDomain(string $normalizedDomain): bool
+    {
+        try {
+            $registrableDomain = $this->registrableDomain($normalizedDomain);
+        } catch (Throwable $e) {
+            Log::warning('Public suffix resolution failed; rejecting domain as a safety default', [
+                'domain' => $normalizedDomain,
+                'message' => $e->getMessage(),
+            ]);
+
+            return true;
+        }
+
+        return $registrableDomain !== '' && strtolower($registrableDomain) === strtolower($normalizedDomain);
+    }
+
+    /**
+     * The domain of the app and the one of the CNAME target stay with the
+     * platform, including all their subdomains.
+     */
+    protected function isPlatformDomain(string $normalizedDomain): bool
+    {
+        foreach ([config('app.url'), config('custom-domains.cname_target')] as $address) {
+            $host = strtolower((string) parse_url(str_contains((string) $address, '://') ? $address : 'https://'.$address, PHP_URL_HOST));
+            try {
+                $host = $this->registrableDomain($host) ?: $host;
+            } catch (Throwable) {
+                // An address like localhost has no registrable domain and counts as it is.
+            }
+
+            if ($host !== '' && str_ends_with('.'.strtolower($normalizedDomain), '.'.$host)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function registrableDomain(string $domain): string
+    {
+        $rules = self::$publicSuffixRules ??= PublicSuffixRules::fromPath(resource_path('data/public_suffix_list.dat'));
+
+        return $rules->resolve($domain)->registrableDomain()->toString();
     }
 
     public function index(Request $request)
@@ -77,27 +137,37 @@ class CustomDomainController extends Controller
                 'max:253',
                 function (string $attribute, mixed $value, $fail): void {
                     if (!is_string($value)) {
-                        $fail('Invalid domain.');
+                        $fail(__('Invalid domain.'));
                         return;
                     }
 
                     $candidate = strtolower(trim($value));
                     if ($candidate === '' || preg_match('/\s/', $candidate)) {
-                        $fail('Invalid domain.');
+                        $fail(__('Invalid domain.'));
                         return;
                     }
                     if (str_contains($candidate, '://') || str_contains($candidate, '/') || str_contains($candidate, ':') || str_contains($candidate, '*')) {
-                        $fail('Invalid domain.');
+                        $fail(__('Invalid domain.'));
                         return;
                     }
 
                     $normalized = trim($candidate, ". \t\n\r\0\x0B");
                     if (!str_contains($normalized, '.')) {
-                        $fail('Domain must include a TLD.');
+                        $fail(__('Domain must include a TLD.'));
                         return;
                     }
                     if (!filter_var($normalized, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
-                        $fail('Invalid domain.');
+                        $fail(__('Invalid domain.'));
+                        return;
+                    }
+
+                    if ($this->isPlatformDomain($normalized)) {
+                        $fail(__('This address belongs to Wayvio. Please use a domain of your own.'));
+                        return;
+                    }
+
+                    if ($this->isApexDomain($normalized)) {
+                        $fail(__('Root domains are not supported directly. Please use a subdomain like www.yourdomain.tld and set up a redirect from the root domain at your DNS provider.'));
                     }
                 },
             ],
@@ -118,12 +188,12 @@ class CustomDomainController extends Controller
         ) {
             return response()->json([
                 'error' => 'domain_exists',
-                'message' => 'Domain already exists',
+                'message' => __('This domain is already in use.'),
             ], 422);
         }
 
         if ($scope === 'agency' && !$whiteLabelEnabled) {
-            abort(403, 'Agency-level domains are only available on the Agency plan.');
+            abort(403, __('Agency-level domains are only available on the Agency plan.'));
         }
 
         $targetPageId = $this->resolveScopedPageId($request, $scope, $requestedPageId);
@@ -136,14 +206,15 @@ class CustomDomainController extends Controller
         if ($this->scopeAlreadyHasDomain((int) $request->user()->id, $targetPageId)) {
             return response()->json([
                 'error' => 'domain_scope_limit_reached',
-                'message' => 'Only one custom domain is allowed here. Remove the existing domain before adding another one.',
+                'message' => __('Only one domain is allowed here. Remove the existing domain before adding another one.'),
             ], 422);
         }
 
         if ($scope !== 'agency' && $isAgencyAccount) {
             if ($targetPageId === (int) $request->user()->id) {
                 return response()->json([
-                    'error' => 'Hub domains are only available for managed hubs. Use agency domain for global routing.',
+                    'error' => 'domain_scope_not_available',
+                    'message' => __('Your main page uses the agency domain. A domain of its own is only possible for the pages of your clients.'),
                 ], 422);
             }
         }
@@ -197,6 +268,8 @@ class CustomDomainController extends Controller
         }
 
         if (is_array($result)) {
+            TrustHosts::forgetCustomDomains();
+            app(DomainSSLService::class)->restartRechecks([(int) $domain->id]);
             $fresh = UserCustomDomain::find($domain->id);
 
             $this->complianceAudit->record(
@@ -232,6 +305,7 @@ class CustomDomainController extends Controller
         }
 
         if (is_array($result)) {
+            TrustHosts::forgetCustomDomains();
             $this->complianceAudit->record(
                 'domain_removed',
                 request: $request,
@@ -259,7 +333,10 @@ class CustomDomainController extends Controller
 
     protected function domainsUnavailable(string $error = 'domains_api_unavailable')
     {
-        return response()->json(['error' => $error], 503);
+        return response()->json([
+            'error' => $error,
+            'message' => __('Domains are not available right now. Please try again in a few minutes.'),
+        ], 503);
     }
 
     protected function forwardDomainsClientError(?array $response): ?JsonResponse
@@ -295,34 +372,34 @@ class CustomDomainController extends Controller
         if ($status === 429) {
             return [
                 'error' => 'domains_rate_limited',
-                'message' => 'Too many domain requests. Please wait a moment and try again.',
+                'message' => __('Too many requests. Please wait a minute and try again.'),
             ];
         }
 
         if ($status >= 500) {
             return [
                 'error' => 'domains_api_unavailable',
-                'message' => 'Custom domain service is temporarily unavailable. Please try again shortly.',
+                'message' => __('Domains are not available right now. Please try again in a few minutes.'),
             ];
         }
 
         if ($status === 403) {
             return [
                 'error' => 'domains_request_forbidden',
-                'message' => 'This domain action is currently not allowed.',
+                'message' => __('This change to the domain is not allowed.'),
             ];
         }
 
         if ($status === 404) {
             return [
                 'error' => 'domain_not_found',
-                'message' => 'The selected domain could not be found.',
+                'message' => __('This domain no longer exists. Reload the page.'),
             ];
         }
 
         return [
             'error' => 'domains_request_rejected',
-            'message' => 'The domain request could not be completed. Please check your input and try again.',
+            'message' => __('The domain could not be processed. Check the spelling and try again.'),
         ];
     }
 
@@ -381,7 +458,7 @@ class CustomDomainController extends Controller
         $logoLimit = $this->imageUploadLimit('agency_logo', 3072, 2500, 2500);
 
         if (!$this->subscriptionManager->featureEnabled($user, 'agency.white_label')) {
-            abort(403, 'Agency branding is only available on the Agency plan.');
+            abort(403, __('Agency branding is only available on the Agency plan.'));
         }
 
         $request->merge([
@@ -454,15 +531,15 @@ class CustomDomainController extends Controller
             return redirect()
                 ->route('domains.page')
                 ->withInput()
-                ->withErrors(['branding' => 'Agency branding could not be saved. Please try again.']);
+                ->withErrors(['branding' => __('Agency branding could not be saved. Please try again.')]);
         }
 
         if ($logoRemoved) {
-            $successMessage = 'Logo removed.';
+            $successMessage = __('Logo removed.');
         } elseif ($logoUploaded) {
-            $successMessage = 'Agency logo uploaded successfully.';
+            $successMessage = __('Agency logo uploaded successfully.');
         } else {
-            $successMessage = 'Branding settings saved.';
+            $successMessage = __('Branding settings saved.');
         }
 
         return redirect()->route('domains.page')->with('success', $successMessage);
@@ -479,7 +556,10 @@ class CustomDomainController extends Controller
             return null;
         }
 
-        return $normalized;
+        $normalized = preg_replace('/^https?:\/\//i', '', $normalized);
+        $normalized = ltrim((string) $normalized, '/');
+
+        return $normalized !== '' ? 'https://' . $normalized : null;
     }
 
     /**
@@ -587,7 +667,7 @@ class CustomDomainController extends Controller
 
         if ($scope === 'agency') {
             if (!$whiteLabelEnabled) {
-                abort(403, 'Agency-level domains are only available on the Agency plan.');
+                abort(403, __('Agency-level domains are only available on the Agency plan.'));
             }
 
             return null;
@@ -595,7 +675,7 @@ class CustomDomainController extends Controller
 
         if (!$isAgencyAccount) {
             if ($requestedPageId !== null && $requestedPageId !== (int) $user->id) {
-                abort(422, 'Invalid page scope for this account.');
+                abort(422, __('This page does not belong to your account.'));
             }
 
             $this->authorizeResourceAccess($request, (int) $user->id);
@@ -615,7 +695,7 @@ class CustomDomainController extends Controller
             ->exists();
 
         if (!$isOwnedManagedHub) {
-            abort(422, 'Invalid hub selection.');
+            abort(422, __('This page does not belong to your account.'));
         }
 
         $this->authorizeResourceAccess($request, $targetPageId);

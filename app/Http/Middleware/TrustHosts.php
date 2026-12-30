@@ -9,6 +9,8 @@ use Modules\CustomDomains\Models\UserCustomDomain;
 
 class TrustHosts extends Middleware
 {
+    private const CACHE_KEY = 'custom-domains.trusted-hosts';
+
     /**
      * Get the host patterns that should be trusted.
      *
@@ -53,6 +55,14 @@ class TrustHosts extends Middleware
         return $hosts;
     }
 
+    /**
+     * Takes a domain that was just checked or removed into account at once.
+     */
+    public static function forgetCustomDomains(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
+
     private function verifiedCustomDomainHosts(): array
     {
         if (!class_exists(UserCustomDomain::class)) {
@@ -64,7 +74,7 @@ class TrustHosts extends Middleware
                 return [];
             }
 
-            return Cache::remember('custom-domains.trusted-hosts', now()->addMinute(), function () {
+            return Cache::remember(self::CACHE_KEY, now()->addMinute(), function () {
                 return UserCustomDomain::query()
                     ->where('status', 'verified')
                     ->distinct()

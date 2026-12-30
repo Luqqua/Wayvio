@@ -18,7 +18,7 @@ class EnsureTierAllowsCustomDomain
         }
 
         if (!$this->subscriptionManager->featureEnabled($user, 'domains.custom_domain')) {
-            abort(403, 'Custom domains are not enabled for your tier');
+            abort(403, __('No custom domain is active for this account on the current tier.'));
         }
 
         return $next($request);

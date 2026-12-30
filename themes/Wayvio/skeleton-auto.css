@@ -2,7 +2,7 @@
 
 :root {
   --wayvio-bg:      #F5F9F9;
-  --wayvio-bg-deep: #E5EFEF;
+  --wayvio-bg-deep: #89d4ca;
   --wayvio-ink:     #0C2A2A;
   --wayvio-accent:  #0F3D3E;
 
@@ -126,10 +126,10 @@ body {
 
   body::before {
     content: "";
-    position: absolute;
-    top: 0;
+    position: fixed;
+    top: -120px;
     right: 0;
-    bottom: 0;
+    bottom: -120px;
     left: 0;
     pointer-events: none;
     z-index: -1;

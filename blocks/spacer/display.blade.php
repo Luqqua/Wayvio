@@ -1,1 +1,1 @@
-<div class='button-spacer' style='height: {{$link->title *5}}px'> </div>
+<div class="hub-spacer" style="height: {{ $link->title * 5 }}px" aria-hidden="true"></div>

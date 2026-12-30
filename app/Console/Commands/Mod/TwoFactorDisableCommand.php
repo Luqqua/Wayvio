@@ -11,9 +11,9 @@ class TwoFactorDisableCommand extends BaseModCommand
 {
     use ConfirmableTrait;
 
-    protected $signature = 'twofactor:disable {user_id : ID des Users} {--force : Ohne Rückfrage ausführen}';
+    protected $signature = 'twofactor:disable {user_id : ID of the user} {--force : Run without asking}';
 
-    protected $description = 'Deaktiviert 2FA und löscht Secret/Recovery-Codes für einen User (Admin/Mod Use Only).';
+    protected $description = 'Disable 2FA of a user and delete the secret and recovery codes (admins and moderators only).';
 
     public function handle(): int
     {
@@ -25,12 +25,12 @@ class TwoFactorDisableCommand extends BaseModCommand
         $user = User::find($userId);
 
         if (!$user) {
-            $this->error("User {$userId} nicht gefunden.");
+            $this->error("User {$userId} not found.");
             return self::FAILURE;
         }
 
-        if (!$this->option('force') && !$this->confirm("2FA wirklich deaktivieren und Codes löschen für {$user->id} ({$user->email})?")) {
-            $this->info('Abgebrochen.');
+        if (!$this->option('force') && !$this->confirm("Disable 2FA and delete the codes of {$user->id} ({$user->email})?")) {
+            $this->info('Cancelled.');
             return self::SUCCESS;
         }
 
@@ -48,10 +48,10 @@ class TwoFactorDisableCommand extends BaseModCommand
         try {
             $user->notify(new TwoFactorDisabledByAdminNotification());
         } catch (\Throwable $e) {
-            $this->warn('E-Mail-Benachrichtigung konnte nicht gesendet werden.');
+            $this->warn('The email notification could not be sent.');
         }
 
-        $this->info("2FA für User {$user->id} wurde deaktiviert und alle Secrets/Codes gelöscht.");
+        $this->info("2FA of user {$user->id} is disabled, all secrets and codes are deleted.");
         return self::SUCCESS;
     }
 }

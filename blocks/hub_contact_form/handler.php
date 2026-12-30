@@ -19,16 +19,20 @@ function handleLinkType_hub_contact_form($request, $linkType)
     }
     $formDescription = trim(strip_tags((string) $request->input('form_description', '')));
     $formStyle = normalizeContentBlockStyle($request->input('form_style', 'bold'), 'bold');
+    $rawBorderWidth = $request->input('form_border_width', 2);
+    $formBorderWidth = is_numeric($rawBorderWidth) ? (int) $rawBorderWidth : 2;
+    $formBorderWidth = max(0, min(10, $formBorderWidth));
 
     $rules = [
         'internal_title' => ['nullable', 'string', 'max:120'],
         'title' => ['nullable', 'string', 'max:120'],
         'form_description' => ['nullable', 'string', 'max:300'],
         'form_style' => ['nullable', 'string', contentBlockStyleInRule()],
+        'form_border_width' => ['nullable', 'integer', 'between:0,10'],
         'typename' => [
             function ($attribute, $value, $fail) use ($hub, $formsAccess, $activeHubUserId, $currentLinkId): void {
                 if (!$hub || !$formsAccess->formsAllowedForHub($hub)) {
-                    $fail('Forms are available from the Basic tier.');
+                    $fail(__('Forms are available from the Basic tier.'));
                     return;
                 }
 
@@ -39,7 +43,7 @@ function handleLinkType_hub_contact_form($request, $linkType)
                     ->exists();
 
                 if ($exists) {
-                    $fail('Each hub can contain only one contact form block.');
+                    $fail(__('Each hub can contain only one contact form block.'));
                 }
             },
         ],
@@ -52,6 +56,7 @@ function handleLinkType_hub_contact_form($request, $linkType)
             'internal_title' => $internalTitle,
             'form_description' => $formDescription,
             'form_style' => $formStyle,
+            'form_border_width' => $formBorderWidth,
             'button_id' => '1',
             'link' => null,
         ],

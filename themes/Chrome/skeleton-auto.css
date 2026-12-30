@@ -74,7 +74,7 @@ a, a:hover, a:focus, a:active { color: #000000; text-decoration: none; }
 @supports (-webkit-touch-callout: none) {
   html::after { display: none; }
   body::before {
-    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    content: ""; position: fixed; top: -120px; right: 0; bottom: -120px; left: 0;
     pointer-events: none; z-index: -1;
     background:
       radial-gradient(60% 60% at 50% 50%, oklch(1 0 0 / 0.25) 0%, transparent 70%),

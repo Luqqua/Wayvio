@@ -26,8 +26,8 @@ return [
         'prefix' => 'env-editor',
         // Routes base name
         'name' => 'env-editor',
-        // Middleware(s) applied on route Group
-        'middleware' => ['web', 'admin'],
+        // The pages are switched off, only the facade is in use
+        'middleware' => ['web', \App\Http\Middleware\DisableEnvEditorPages::class],
     ],
 
     /* ------------------------------------------------------------------------------------------------

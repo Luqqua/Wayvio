@@ -36,35 +36,39 @@ class LegalAgreementChangeNoticeNotification extends Notification
         $label = strtolower(trim($this->agreementType)) === 'avv'
             ? 'AVV'
             : 'AGB';
-        $effectiveDate = $this->effectiveAt->copy()->timezone(config('app.timezone', 'UTC'));
-        $supportEmail = trim((string) config('legal.provider.email', 'support@example.com'));
+        $englishLabel = $label === 'AVV' ? 'Data Processing Agreement' : 'Terms of Service';
+        $supportEmail = trim((string) config('legal.provider.email')) ?: 'support@wayvio.de';
+        $settings = (array) config('legal.agreements.' . strtolower($label), []);
+        $changes = trim((string) ($settings['changes'][$isEnglish ? 'en' : 'de'] ?? ''));
+        $previousVersion = trim((string) ($settings['previous']['version'] ?? ''));
         $documentUrl = $this->documentUrlForLocale($locale);
+        $previousUrl = $previousVersion !== '' ? $this->withQueryParam($documentUrl, 'version', $previousVersion) : '';
+        $date = displayDate($this->effectiveAt, $isEnglish ? 'en' : 'de');
 
-        $mail = new MailMessage();
-
+        // The new version never applies by silence, only with the checkbox at login or at checkout
         if (!$isEnglish) {
-            $mail->subject("Wichtige Änderung {$label} (Version {$this->targetVersion})")
+            return (new MailMessage())
+                ->subject("Unsere {$label} ändern sich: Zustimmung ab {$date}")
                 ->greeting('Hallo,')
-                ->line("wir informieren dich über eine Änderung unserer {$label} in Version {$this->targetVersion}.")
-                ->line('Die geänderten Bedingungen treten am ' . $effectiveDate->format('d.m.Y') . ' in Kraft.')
-                ->line('Wenn du nicht innerhalb von 30 Tagen Widerspruch einlegst, gelten die Änderungen als angenommen.')
-                ->line('Bei Widerspruch kannst du den Vertrag bis zum Inkrafttreten der Änderungen beenden.')
-                ->action(strtoupper($label) . ' ansehen', $documentUrl)
-                ->line('Bei Fragen erreichst du uns unter: ' . $supportEmail);
-
-            return $mail;
+                ->line("es gibt eine neue Version unserer {$label}: {$this->targetVersion}. Für dich gilt sie erst, wenn du ihr zustimmst.")
+                ->lineIf($changes !== '', "Das ist neu: {$changes}")
+                ->line("Ab dem {$date} bitten wir dich beim Login um deine Zustimmung. Bis dahin musst du nichts tun.")
+                ->line('Stimmst du nicht zu, gilt für dich weiter die bisherige Version und deine Seiten bleiben online. Ins Dashboard kommst du nach dem Login dann aber erst, wenn du zugestimmt hast.')
+                ->line("Kündigen oder dein Konto löschen lassen kannst du jederzeit per E-Mail an {$supportEmail}, auch ohne Zustimmung.")
+                ->action("Neue {$label} ansehen", $documentUrl)
+                ->lineIf($previousUrl !== '', "Bisherige Version {$previousVersion}: [{$previousUrl}]({$previousUrl})");
         }
 
-        $mail->subject("Important {$label} update (version {$this->targetVersion})")
+        return (new MailMessage())
+            ->subject("Our {$englishLabel} are changing: consent from {$date}")
             ->greeting('Hi,')
-            ->line("This is a notice about an upcoming {$label} update to version {$this->targetVersion}.")
-            ->line('The updated terms become effective on ' . $effectiveDate->format('Y-m-d') . '.')
-            ->line('If you do not object within 30 days, the changes are considered accepted.')
-            ->line('If you object, you may terminate your contract before the effective date.')
-            ->action('View ' . strtoupper($label), $documentUrl)
-            ->line('Questions? Contact us at: ' . $supportEmail);
-
-        return $mail;
+            ->line("There is a new version of our {$englishLabel}: {$this->targetVersion}. It only applies to you once you agree to it.")
+            ->lineIf($changes !== '', "What is new: {$changes}")
+            ->line("From {$date} we will ask for your consent when you log in. You do not have to do anything until then.")
+            ->line('If you do not agree, the previous version continues to apply to you and your pages stay online. From that day, however, the dashboard opens after login only once you have agreed.')
+            ->line("You can cancel or have your account deleted at any time by e-mail to {$supportEmail}, even without agreeing.")
+            ->action("View the new {$englishLabel}", $documentUrl)
+            ->lineIf($previousUrl !== '', "Previous version {$previousVersion}: [{$previousUrl}]({$previousUrl})");
     }
 
     private function documentUrlForLocale(string $locale): string

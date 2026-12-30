@@ -18,7 +18,7 @@ class ModulesServiceProvider extends ServiceProvider
         $this->registerModuleProviders();
         $this->loadModuleRoutes();
 
-        // Allow Blade includes using absolute module dot-paths (e.g., modules.AnalyticsPremium.views.premium-overview)
+        // Allow Blade includes using absolute module dot-paths (e.g., modules.CustomDomains.views.domain-connect)
         View::addLocation(base_path());
     }
 

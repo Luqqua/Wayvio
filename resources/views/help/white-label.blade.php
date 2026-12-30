@@ -7,8 +7,6 @@
   <span class="here">White-Label</span>
 @endsection
 
-
-
 @section('art_title')White-Label — eigene Domain und Branding auf allen Kunden-Hubs.@endsection
 
 @section('art_lede')
@@ -18,9 +16,9 @@
 @section('content')
 
   <div class="callout tip">
-    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div>
+    <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div>
     <div>
-      <h4>Wo du die Einstellungen findest</h4>
+      <p class="callout-title">Wo du die Einstellungen findest</p>
       <p>Alle White-Label-Optionen sind unter <strong>Branding</strong> in der Sidebar zusammengefasst. Der Eintrag ist nur für Agentur-Accounts sichtbar.</p>
     </div>
   </div>
@@ -31,19 +29,19 @@
   <h2 id="agency-domain">Agency-Domain</h2>
   <p>Du kannst eine einzelne Domain hinterlegen, die für alle deine Hubs gilt. Jeder Hub ist dann über diese Domain erreichbar — die URL-Endung des Hubs wird als Pfad angehängt:</p>
   <ul>
-    <li><code>deineagentur.com/kunde-a</code></li>
-    <li><code>deineagentur.com/kunde-b</code></li>
+    <li><code>www.deineagentur.com/kunde-a</code></li>
+    <li><code>www.deineagentur.com/kunde-b</code></li>
   </ul>
-  <p>Die Domain wird unter <strong>Branding → Agency-Domain</strong> eingetragen. Nach dem Speichern wird die Domain automatisch verifiziert. Solange die Verifizierung noch aussteht, ist die Domain noch nicht aktiv.</p>
+  <p>Die Domain wird unter <strong>Branding → Agentur-Domain</strong> eingetragen. Danach legst du bei deinem Domain-Anbieter den angezeigten CNAME-Eintrag an und klickst auf <em>Jetzt prüfen</em>. Bis die Prüfung durch ist, ist die Domain noch nicht aktiv.</p>
 
   <h2 id="agency-branding">Agency-Branding</h2>
   <p>Im öffentlichen Hub erscheint standardmäßig das {{ config('app.name') }}-Logo am unteren Seitenrand. Mit Agency-Branding ersetzt du dieses Logo durch dein eigenes.</p>
   <p>Du lädst ein Logo hoch (JPG, PNG oder WebP) und kannst optional eine URL hinterlegen, auf die das Logo verlinkt — zum Beispiel deine Agentur-Website. Das Logo gilt global für alle deine Hubs.</p>
 
   <div class="callout">
-    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+    <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
     <div>
-      <h4>Vorschau direkt in den Einstellungen</h4>
+      <p class="callout-title">Vorschau direkt in den Einstellungen</p>
       <p>Die Branding-Seite zeigt eine Live-Vorschau, wie das Logo aussieht — entweder dein hochgeladenes Bild oder das aktuelle {{ config('app.name') }}-Branding als Fallback, solange noch kein Logo hinterlegt ist.</p>
     </div>
   </div>
@@ -51,22 +49,7 @@
 @endsection
 
 @section('related')
-  <a href="{{ route('help.quickstart.agency') }}" class="rel">
-    <span class="mini">Agentur &amp; White-Label</span>
-    <h4>Agentur-Account &amp; Hub-Verwaltung</h4>
-    <p>4 Min · Übersicht</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
-  <a href="{{ route('help.domains') }}" class="rel">
-    <span class="mini">Domains &amp; SSL</span>
-    <h4>Domain verbinden — SSL wird automatisch eingerichtet</h4>
-    <p>4 Min · Anleitung</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
-  <a href="{{ route('help.quickstart.user') }}" class="rel">
-    <span class="mini">Erste Schritte</span>
-    <h4>Schnellstart für Nutzer</h4>
-    <p>6 Min · Schritt-für-Schritt</p>
-    <span class="arr">Lesen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
-  </a>
+  <li><a href="{{ route('help.quickstart.agency') }}"><b>Agentur-Account &amp; Hub-Verwaltung</b><span>Agentur &amp; White-Label · 4 Min · Übersicht</span></a></li>
+  <li><a href="{{ route('help.domains') }}"><b>Domain verbinden — SSL wird automatisch eingerichtet</b><span>Domains &amp; SSL · 4 Min · Anleitung</span></a></li>
+  <li><a href="{{ route('help.quickstart.user') }}"><b>Schnellstart für Nutzer</b><span>Erste Schritte · 5 Min · Schritt-für-Schritt</span></a></li>
 @endsection

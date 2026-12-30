@@ -1,66 +1,18 @@
-<?php
-$pages = DB::table('pages')->get();
-foreach($pages as $page)
-{
-	//Gets value from database
-}
-?>
-
-<x-guest-layout>
-@include('layouts.lang')
-
+<x-guest-layout :title="__('messages.Forgot your password?')">
     <x-auth-card>
-        <x-slot name="logo"></x-slot>
+        <h1>{{ __('messages.Forgot your password?') }}</h1>
+        <p class="wv-access-lead">{{ __('messages.No problem') }}</p>
 
-        <div class="container mt-5 w-75">
-            <div style="max-width:480px" class="container mt-5 w-100">
-              <a href="{{ url('') }}" class="d-flex align-items-center mb-3">
-                <!--Logo start-->
-                <div class="logo-main">
-                    @if(file_exists(base_path("assets/wayvio/images/").findFile('avatar')))
-                    <div class="logo-normal">
-                      <img class="img logo" src="{{ asset('assets/wayvio/images/'.findFile('avatar')) }}" style="width:auto;height:30px;">
-                  </div>
-                  <div class="logo-mini">
-                    <img class="img logo" src="{{ asset('assets/wayvio/images/'.findFile('avatar')) }}" style="width:auto;height:30px;">
-                  </div>
-                    @else
-                    <div class="logo-normal">
-                      <img class="img logo" type="image/svg+xml" src="{{ asset('assets/wayvio/images/logo.svg') }}" width="30px" height="30px">
-                  </div>
-                  <div class="logo-mini">
-                    <img class="img logo" type="image/svg+xml" src="{{ asset('assets/wayvio/images/logo.svg') }}" width="30px" height="30px">
-                  </div>
-                    @endif
-                    </div>
-                    <!--logo End-->
-                <h4 class="logo-title ms-3">{{ strtoupper((string) config('app.name')) }}</h4>
-              </a>
-              <h2 class="mb-2 text-center">{{__('messages.Forgot your password?')}}</h2>
-              <p class="text-center">{{__('messages.No problem')}}</p>
-              <form method="POST" action="{{ route('password.email') }}" class="row">
-                @csrf
-            
-        <!-- Session Status -->
-        <x-auth-session-status class="mb-0 alert alert-success pb-2" role="alert" :status="session('status')" />
+        <x-auth-session-status tone="success" :status="session('status')" />
+        <x-auth-validation-errors :errors="$errors" />
 
-        <!-- Validation Errors -->
-        <x-auth-validation-errors class="mb-0 alert alert-danger pb-2" role="alert" :errors="$errors" />
+        <form method="POST" action="{{ route('password.email') }}" data-autofill-allow="true">
+            @csrf
+            <x-auth-field id="email" name="email" type="email" :label="__('messages.Email')" value="{{ old('email') }}" required autofocus />
 
-                <!-- Email Address -->
-                <div class="col-lg-12 form-group pb-2">
-                    <label for="email" class="form-label">{{__('messages.Email')}}</label>
-            
-                    <input id="email" class="form-control" type="email" name="email" value="{{ old('email') }}" placeholder=" " required autofocus />
-                </div>
-                @include('auth.partials.captcha', ['context' => \App\Services\Security\CaptchaVerifier::CONTEXT_PASSWORD_RESET])
-            
-                <div class="col-lg-12 d-flex justify-content-end">
-                    <button type="submit" class="btn btn-primary">{{__('messages.Email Password Reset Link')}}</button>
-                </div>
-            </form>
-            </div>
-          </div>            
+            @include('auth.partials.captcha', ['context' => \App\Services\Security\CaptchaVerifier::CONTEXT_PASSWORD_RESET])
 
+            <button type="submit" class="btn btn-primary">{{ __('messages.Email Password Reset Link') }}</button>
+        </form>
     </x-auth-card>
 </x-guest-layout>

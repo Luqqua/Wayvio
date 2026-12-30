@@ -28,7 +28,6 @@ use Illuminate\Database\QueryException;
 
 use Auth;
 use DB;
-use File;
 
 use App\Models\User;
 use App\Models\AgencyHub;
@@ -46,8 +45,10 @@ use App\Services\Agency\AgencyHubContext;
 use App\Services\Compliance\ComplianceAuditService;
 use App\Services\Domains\DomainUrlResolver;
 use App\Services\Exceptions\AccountDeletionBlockedException;
+use App\Services\Hubs\HubAppearanceService;
 use App\Services\Hubs\HubPublicationService;
 use App\Services\Lifecycle\AccountLifecycleService;
+use App\Services\Links\WebsiteIconService;
 use App\Services\Security\CaptchaVerifier;
 use App\Services\Templates\TemplateCatalogService;
 use App\Services\Tenancy\TenantResolver;
@@ -111,11 +112,6 @@ class UserController extends Controller
     //Show littlelink page. example => http://127.0.0.1:8000/+admin
     public function littlelink(request $request)
     {
-        $slug = $request->littlelink;
-        if (!in_array($slug, reservedSlugs()) && $request->is('p/*')) {
-            return redirect('/' . $slug);
-        }
-
         if(isset($request->useif)){
             $littlelink_name = User::select('littlelink_name')->where('id', $request->littlelink)->value('littlelink_name');
             $id = $request->littlelink;
@@ -319,6 +315,10 @@ class UserController extends Controller
             return $this->renderUnpublishedPageNotAvailable();
         }
 
+        if (!$this->legalPublicationStatus((int) $id)['privacy']) {
+            return abort(404);
+        }
+
         $privacyLocale = $this->privacyLocaleForUserId((int) $id);
         App::setLocale($privacyLocale);
 
@@ -412,7 +412,7 @@ class UserController extends Controller
             return abort(404);
         }
 
-        return redirect(url('@'.$user));
+        return redirect(url($user));
     }
 
     //Show add/update form
@@ -485,10 +485,17 @@ class UserController extends Controller
             $privacyEditableText = trim((string) ($layer2Model['user_privacy_text'] ?? ''));
         }
         $privacyEditableText = $this->stripControllerSectionFromPrivacyText($privacyEditableText, $privacyLocale);
+        $privacyEditableText = $this->humanizeLayer3EmbedsMarker($privacyEditableText);
+
+        $imprintEnabled = Schema::hasColumn('links', 'is_disabled')
+            ? !((bool) ($imprintLink?->is_disabled ?? false))
+            : true;
 
         return view('studio.legal', array_merge($formData, [
             'selectedPageId' => $activeUserId,
             'imprintLinkId' => (int) ($imprintLink?->id ?? 0),
+            'imprintEnabled' => $imprintEnabled,
+            'legalStatus' => $this->legalPublicationStatus($activeUserId),
             'privacyLayerModel' => $privacyLayerModel,
             'privacyLiveOutput' => $privacyLiveOutput,
             'privacyEditableText' => $privacyEditableText,
@@ -552,25 +559,25 @@ class UserController extends Controller
 
         $filteredLinkData['type_params'] = json_encode($customParams);
 
+        $imprintEnabled = $request->boolean('imprint_enabled', true);
+
         $imprintLink = $this->firstImprintLinkForUser($activeEditorUserId);
         if ($imprintLink) {
             foreach ($filteredLinkData as $column => $value) {
                 $imprintLink->{$column} = $value;
             }
             if (Schema::hasColumn('links', 'is_disabled')) {
-                $imprintLink->is_disabled = false;
+                $imprintLink->is_disabled = !$imprintEnabled;
             }
             $imprintLink->save();
         } else {
             $newImprintLink = new Link($filteredLinkData);
             $newImprintLink->user_id = $activeEditorUserId;
             if (Schema::hasColumn('links', 'order')) {
-                $newImprintLink->order = (int) Link::withDisabled()
-                    ->where('user_id', $activeEditorUserId)
-                    ->max('order') + 1;
+                $newImprintLink->order = $this->nextLinkOrder($activeEditorUserId);
             }
             if (Schema::hasColumn('links', 'is_disabled')) {
-                $newImprintLink->is_disabled = false;
+                $newImprintLink->is_disabled = !$imprintEnabled;
             }
             $newImprintLink->save();
         }
@@ -630,10 +637,10 @@ class UserController extends Controller
 
         $effectiveValidator = Validator::make($effectiveLayer1, [
             'controller_name' => ['required', 'string', 'max:255'],
-            'street' => ['required', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:64'],
-            'city' => ['required', 'string', 'max:255'],
-            'country' => ['required', 'string', 'max:255'],
+            'street' => ['nullable', 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'max:64'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'country' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:255'],
             'dpo_name' => ['nullable', 'string', 'max:255'],
@@ -697,8 +704,9 @@ class UserController extends Controller
             $model['layer2']['user_privacy_text'] = $model['layer2']['user_privacy_text_' . $privacyLocale];
             $message = __('messages.legal.privacy.layer2.regenerated', [], $editorLocale);
         } else {
+            $submittedText = $this->technicalizeLayer3EmbedsMarker(trim((string) $request->input('privacy_user_text')));
             $model['layer2']['user_privacy_text_' . $privacyLocale] = $this->stripControllerSectionFromPrivacyText(
-                trim((string) $request->input('privacy_user_text')),
+                $submittedText,
                 $privacyLocale
             );
             $model['layer2']['user_privacy_text_' . $privacyLocale] = $this->stripObsoletePrivacyReferences(
@@ -822,10 +830,10 @@ class UserController extends Controller
 
         $effectiveValidator = Validator::make($effectiveLayer1, [
             'controller_name' => ['required', 'string', 'max:255'],
-            'street' => ['required', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:64'],
-            'city' => ['required', 'string', 'max:255'],
-            'country' => ['required', 'string', 'max:255'],
+            'street' => ['nullable', 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'max:64'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'country' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:255'],
             'dpo_name' => ['nullable', 'string', 'max:255'],
@@ -848,8 +856,9 @@ class UserController extends Controller
             $layer2Text = $this->stripObsoletePrivacyReferences($layer2Text, $privacyLocale);
             $message = __('messages.legal.privacy.layer2.regenerated', [], $editorLocale);
         } else {
+            $submittedText = $this->technicalizeLayer3EmbedsMarker(trim((string) $request->input('privacy_user_text')));
             $layer2Text = $this->stripControllerSectionFromPrivacyText(
-                trim((string) $request->input('privacy_user_text')),
+                $submittedText,
                 $privacyLocale
             );
             $layer2Text = $this->stripObsoletePrivacyReferences($layer2Text, $privacyLocale);
@@ -884,7 +893,7 @@ class UserController extends Controller
             activeResourceUserId: $activeEditorUserId,
             suppliedPageId: $submittedPageId,
             reasonCode: 'tenant_page_context_mismatch_save_link',
-            message: 'Hub context changed. Re-open Add Link for the active hub before saving.',
+            message: __('You have switched the hub in the meantime. Open the block again before you save.'),
         );
 
         // Step 1: Validate Request
@@ -895,9 +904,9 @@ class UserController extends Controller
         // Step 2: Determine Link Type and Title
         $selectedTypeName = trim((string) $request->input('typename', ''));
         if ($selectedTypeName === '') {
-            return back()->withErrors([
-                'typename' => 'Please select a block before saving.',
-            ])->withInput();
+            return $this->backWithPreservedInput($request)->withErrors([
+                'typename' => __('Please select a block before saving.'),
+            ]);
         }
 
         $existingLinkId = (int) $request->input('linkid', 0);
@@ -916,9 +925,9 @@ class UserController extends Controller
                 $currentType = 'predefined';
             }
             if ($currentType !== '' && $selectedTypeName !== $currentType) {
-                return back()->withErrors([
-                    'typename' => 'Der Blocktyp kann bei bestehenden Blöcken nicht geändert werden.',
-                ])->withInput();
+                return $this->backWithPreservedInput($request)->withErrors([
+                    'typename' => __('The type of an existing block cannot be changed.'),
+                ]);
             }
         }
 
@@ -932,9 +941,7 @@ class UserController extends Controller
         $LinkURL = trim((string) $request->link);
 
         if ($selectedTypeName == 'predefined' || $selectedTypeName == 'link') {
-            if ($LinkURL !== '' && !preg_match('/^(https?:|mailto:|tel:)/i', $LinkURL)) {
-                $LinkURL = 'https://' . ltrim($LinkURL);
-            }
+            $LinkURL = $this->normalizeHttpsLinkUrl($LinkURL);
 
             $validator = Validator::make(
                 ['link' => $LinkURL, 'title' => $LinkTitle],
@@ -942,7 +949,7 @@ class UserController extends Controller
             );
 
             if ($validator->fails()) {
-                return back()->withErrors($validator)->withInput();
+                return $this->backWithPreservedInput($request)->withErrors($validator);
             }
         }
 
@@ -952,9 +959,9 @@ class UserController extends Controller
             $button_id = ($selectedTypeName == 'link') ? ($request->boolean('GetSiteIcon') ? 2 : 1) : null;
             $button = ($selectedTypeName != 'link') ? Button::where('name', $request->button)->first() : null;
             if ($selectedTypeName == 'predefined' && !$button) {
-                return back()->withErrors([
-                    'button' => 'Selected button is no longer available.',
-                ])->withInput();
+                return $this->backWithPreservedInput($request)->withErrors([
+                    'button' => __('Selected button is no longer available.'),
+                ]);
             }
 
             $showWebsiteIcon = ((int) $button_id === 2);
@@ -977,7 +984,7 @@ class UserController extends Controller
 
             $linkData = [
                 'link' => $LinkURL,
-                'title' => $LinkTitle ?? $button?->alt,
+                'title' => $LinkTitle,
                 'user_id' => $activeEditorUserId,
                 'button_id' => $button?->id ?? $button_id,
                 'type' => $selectedTypeName // Save the link type
@@ -988,9 +995,9 @@ class UserController extends Controller
             }
         } else {
             if (!$linkType) {
-                return back()->withErrors([
-                    'typename' => 'Selected block is no longer available.',
-                ])->withInput();
+                return $this->backWithPreservedInput($request)->withErrors([
+                    'typename' => __('Selected block is no longer available.'),
+                ]);
             }
 
             $linkTypePath = base_path("blocks/{$linkType->typename}/handler.php");
@@ -1007,7 +1014,7 @@ class UserController extends Controller
 
                 // Check if validation fails
                 if ($validator->fails()) {
-                    return back()->withErrors($validator)->withInput();
+                    return $this->backWithPreservedInput($request)->withErrors($validator);
                 }
 
                 $linkData['button_id'] = $linkData['button_id'] ?? 1; // Set 'button_id' unless overwritten by handleLinkType
@@ -1026,14 +1033,19 @@ class UserController extends Controller
         // Step 5: User and Button Information
         $userId = $activeEditorUserId;
         $tenantOwnerId = $this->tenantOwnerIdForEditorUser($userId);
-        $button = Button::where('name', $request->button)->first();
-        if ($button && empty($LinkTitle)) $LinkTitle = $button->alt;
+        if (trim((string) ($linkData['title'] ?? '')) === '') {
+            $linkData['title'] = match ($selectedTypeName) {
+                'predefined' => $button->alt,
+                'email', 'telephone', 'vcard' => __('messages.block.title.' . $selectedTypeName),
+                default => $linkData['title'] ?? null,
+            };
+        }
         $linkData['user_id'] = $linkData['user_id'] ?? $userId;
         $resolvedButtonId = $this->resolvePersistableButtonId($linkData['button_id'] ?? null);
         if ($resolvedButtonId === null) {
-            return back()->withErrors([
-                'button' => 'Selected button is no longer available.',
-            ])->withInput();
+            return $this->backWithPreservedInput($request)->withErrors([
+                'button' => __('Selected button is no longer available.'),
+            ]);
         }
         $linkData['button_id'] = $resolvedButtonId;
         if ($tenantOwnerId !== null && Schema::hasColumn('links', 'tenant_owner_user_id')) {
@@ -1079,12 +1091,17 @@ class UserController extends Controller
             $nonNullFilteredLinkData = array_filter($filteredLinkData, function($value) {return !is_null($value);});
             $updatedValues = array_merge($currentValues, $nonNullFilteredLinkData);
             $OrigLink->update($updatedValues);
-            $message = "Link updated";
+            $message = __('Block saved.');
         } else {
             $link = new Link($filteredLinkData);
             $link->user_id = $userId;
+            $link->order = $this->nextLinkOrder($userId);
             $link->save();
-            $message = "Link added";
+            $message = __('Block added.');
+        }
+
+        if (Button::query()->whereKey($resolvedButtonId)->value('name') === WebsiteIconService::BUTTON_NAME) {
+            app(WebsiteIconService::class)->linkSaved($OrigLink ?: $link);
         }
 
         // Step 8: Redirect
@@ -1094,6 +1111,11 @@ class UserController extends Controller
         return Redirect($redirectUrl)->with('success', $message);
     }
     
+    private function nextLinkOrder(int $userId): int
+    {
+        return (int) Link::withDisabled()->where('user_id', $userId)->max('order') + 1;
+    }
+
     public function sortLinks(Request $request)
     {
         $userId = $this->activeEditorUserId($request);
@@ -1209,19 +1231,23 @@ class UserController extends Controller
         // Create a new vCard object
         $vcard = new VCard();
         
+        // Semicolon and comma separate the parts of a value in a vCard
+        $text = static fn (string $field): string => addcslashes((string) $data[$field], '\\;,');
+
         // Set the vCard properties from the $data array
-        $vcard->addName($data['last_name'], $data['first_name'], $data['middle_name'], $data['prefix'], $data['suffix']);
-        $vcard->addCompany($data['organization']);
-        $vcard->addJobtitle($data['vtitle']);
-        $vcard->addRole($data['role']);
+        $vcard->addName($text('last_name'), $text('first_name'), $text('middle_name'), $text('prefix'), $text('suffix'));
+        $vcard->addCompany($text('organization'));
+        $vcard->addJobtitle($text('vtitle'));
+        $vcard->addRole($text('role'));
         $vcard->addEmail($data['email']);
         $vcard->addEmail($data['work_email'], 'WORK');
         $vcard->addURL($data['work_url'], 'WORK');
         $vcard->addPhoneNumber($data['home_phone'], 'HOME');
         $vcard->addPhoneNumber($data['work_phone'], 'WORK');
         $vcard->addPhoneNumber($data['cell_phone'], 'CELL');
-        $vcard->addAddress($data['home_address_street'], '', $data['home_address_city'], $data['home_address_state'], $data['home_address_zip'], $data['home_address_country'], 'HOME');
-        $vcard->addAddress($data['work_address_street'], '', $data['work_address_city'], $data['work_address_state'], $data['work_address_zip'], $data['work_address_country'], 'WORK');
+        foreach (['home' => 'HOME', 'work' => 'WORK'] as $field => $type) {
+            $vcard->addAddress('', '', $text($field . '_address_street'), $text($field . '_address_city'), $text($field . '_address_state'), $text($field . '_address_zip'), $text($field . '_address_country'), $type);
+        }
         
 
         // $vcard->addPhoto(base_path('img/1.png'));
@@ -1245,8 +1271,9 @@ class UserController extends Controller
     {
         $userId = $this->activeEditorUserId();
         $data['pagePage'] = 50;
+        $data['activePageId'] = $userId;
         $data['activePageSlug'] = (string) User::whereKey($userId)->value('littlelink_name');
-        
+
         $data['links'] = Link::select()
             ->where('user_id', $userId)
             ->where(static function ($query) {
@@ -1278,6 +1305,19 @@ class UserController extends Controller
             return $link;
         });
 
+        $data['blockTypes'] = LinkType::get()->keyBy('typename');
+        $data['buttonNames'] = Button::query()
+            ->whereIn('id', $data['links']->getCollection()->pluck('button_id')->filter()->unique())
+            ->pluck('name', 'id');
+        $data['pageIcons'] = Link::query()
+            ->where('user_id', $userId)
+            ->where('button_id', 94)
+            ->when(Schema::hasColumn('links', 'is_disabled'), static fn ($query) => $query->where('is_disabled', false))
+            ->orderBy('id')
+            ->get(['id', 'title', 'link'])
+            ->unique('title')
+            ->keyBy('title');
+
         return view('studio/links', $data);
     }
 
@@ -1289,31 +1329,18 @@ class UserController extends Controller
 
         $link = Link::where('id', $linkId)->where('user_id', $userId)->firstOrFail();
         $link->delete();
-
-        foreach (glob(base_path("assets/favicon/icons/{$linkId}.*")) ?: [] as $iconPath) {
-            try {
-                File::delete($iconPath);
-            } catch (exception $e) {
-            }
-        }
+        app(WebsiteIconService::class)->delete((int) $linkId);
 
         return redirect('/studio/links');
     }
 
-    //Delete icon
+    //Fetch the icon of the linked website again
     public function clearIcon(request $request)
     {
         $linkId = $request->id;
         $userId = $this->activeEditorUserId($request);
 
-        Link::where('id', $linkId)->where('user_id', $userId)->firstOrFail();
-
-        foreach (glob(base_path("assets/favicon/icons/{$linkId}.*")) ?: [] as $iconPath) {
-            try {
-                File::delete($iconPath);
-            } catch (exception $e) {
-            }
-        }
+        app(WebsiteIconService::class)->refresh(Link::where('id', $linkId)->where('user_id', $userId)->firstOrFail());
 
         return redirect('/studio/links');
     }
@@ -1373,7 +1400,7 @@ class UserController extends Controller
         $this->ensureOwnerFeatureAccess(
             $request,
             'design.link_styling',
-            'Button styling is not enabled for your tier.'
+            __('Button styling is not enabled for your tier.')
         );
 
         $userId = $this->activeEditorUserId($request);
@@ -1479,28 +1506,33 @@ class UserController extends Controller
             'title' => $previewTitle,
             'order' => (int) ($previewLink->order ?? 0),
             'id' => $previewLink->id ?? null,
-            'activeTemplateLabel' => (string) ($activeTemplate['label'] ?? $activeTheme),
+            'activeTemplateLabel' => (string) ($activeTemplate['label'] ?? ($activeTheme === 'default' ? __('Default') : $activeTheme)),
             'templateAllowsCustomButtons' => $templateAllowsCustomButtons,
+            'lockedAppearance' => $templateAllowsCustomButtons ? null : app(HubAppearanceService::class)->forHub($userId, $activeTheme),
+            'templateAllowsTextAccent' => templateCapability($activeTheme, 'text_accent', $activeTheme === 'default'),
+            'accentButtonTextColor' => (string) (resolveTemplateDesignSettings($userId, $activeTheme)['button_text_color'] ?? '#FFFFFF'),
+            'overridesButtonTextColor' => userOverridesButtonTextColor($userId),
         ]);
     }
 
     //Save edit link
     public function editLink(request $request)
     {
-        $request->validate([
+        $normalizedLink = $this->normalizeHttpsLinkUrl((string) $request->input('link', ''));
+
+        Validator::make([
+            'link' => $normalizedLink,
+            'title' => $request->input('title'),
+            'button' => $request->input('button'),
+        ], [
             'link' => 'required|exturl',
             'title' => 'required',
             'button' => 'required',
-        ]);
+        ])->validate();
 
-        if (stringStartsWith($request->link, 'http://') == 'true' or stringStartsWith($request->link, 'https://') == 'true' or stringStartsWith($request->link, 'mailto:') == 'true')
-            $link1 = $request->link;
-        else
-            $link1 = 'https://' . $request->link;
-        if (stringEndsWith($request->link, '/') == 'true')
-            $link = rtrim($link1, "/ ");
-        else
-        $link = $link1;
+        $link = stringEndsWith($normalizedLink, '/') == 'true'
+            ? rtrim($normalizedLink, "/ ")
+            : $normalizedLink;
         $title = trim(strip_tags((string) $request->title));
         $order = $request->order;
         $button = $request->button;
@@ -1528,22 +1560,24 @@ class UserController extends Controller
         $this->ensureOwnerFeatureAccess(
             $request,
             'design.link_styling',
-            'Button styling is not enabled for your tier.'
+            __('Button styling is not enabled for your tier.')
         );
 
         $request->validate([
             'custom_css' => 'nullable|string|max:2000',
+            'button_text_color_override' => 'nullable|boolean',
         ]);
 
         $customCss = trim((string) $request->input('custom_css', ''));
         UserData::saveData($this->activeEditorUserId($request), 'global_custom_button_css', $customCss);
+        UserData::saveData($this->activeEditorUserId($request), 'button_text_color_override', $request->boolean('button_text_color_override') ? '1' : '0');
 
         $previewLinkId = (int) $request->route('id');
         if ($previewLinkId > 0) {
             $request->session()->put('button_editor_preview_link_id_'.$this->activeEditorUserId($request), $previewLinkId);
         }
 
-        return redirect()->route('showCSS');
+        return redirect()->route('showCSS')->with('success', __('messages.saved.buttons'));
     }
 
     //Show littlelinke page for edit
@@ -1628,11 +1662,12 @@ class UserController extends Controller
                 'string',
                 'max:25',
                 'isunique:users,id,'.$userId,
-                Rule::notIn(reservedSlugs()),
+                'regex:' . publicSlugPattern(),
+                'notreserved',
             ],
-        ]);
+        ], pageNameMessages(allowsDots: true));
 
-        return response()->json(['valid' => !$validator->fails()]);
+        return response()->json(['valid' => !$validator->fails(), 'message' => $validator->errors()->first('littlelink_name')]);
     }
 
     //Save littlelink page (name, description, logo)
@@ -1660,7 +1695,8 @@ class UserController extends Controller
                 'max:25',
                 'string',
                 'isunique:users,id,'.$userId,
-                Rule::notIn(reservedSlugs()),
+                'regex:' . publicSlugPattern(),
+                'notreserved',
             ],
             'name' => 'sometimes|max:30|string',
             'image' => 'sometimes|image|mimes:jpeg,jpg,png,webp|max:'.$avatarLimit['max_kb'].'|dimensions:max_width='.$avatarLimit['max_width'].',max_height='.$avatarLimit['max_height'],
@@ -1670,7 +1706,7 @@ class UserController extends Controller
             'global_text_color_mode' => 'nullable|in:black,white,custom',
             'global_text_color_custom' => ['nullable', 'regex:/^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],
         ], [
-            'littlelink_name.unique' => __('messages.That handle has already been taken'),
+            ...pageNameMessages(allowsDots: true),
             'image.image' => __('messages.The selected file must be an image'),
             'image.mimes' => __('messages.The image must be') . ' JPEG, JPG, PNG, webP.',
             'image.max' => __('messages.upload.validation.max', [
@@ -1814,7 +1850,7 @@ class UserController extends Controller
             ]
         );
     
-        return Redirect($returnTo);
+        return redirect($returnTo)->with('success', __($returnTo === '/studio/header' ? 'messages.saved.header' : 'messages.saved.page'));
     }
 
     //Upload custom theme background image
@@ -1829,27 +1865,27 @@ class UserController extends Controller
             $requiredTierLabel = $this->requiredTierLabelForFeature('design.background_image', 'Basic');
 
             return redirect('/dashboard/subscription')
-                ->withErrors("Verfügbar ab {$requiredTierLabel}.");
+                ->withErrors(__('Available from :tier.', ['tier' => $requiredTierLabel]));
         }
 
         if ($requestedMode === 'image') {
             $this->ensureOwnerFeatureAccess(
                 $request,
                 'design.background_image',
-                'Background images are not enabled for your tier.'
+                __('Background images are not enabled for your tier.')
             );
         } elseif ($requestedMode === 'color' && !$canUseCustomColors && !$canUseLinkStyling) {
             $this->ensureOwnerFeatureAccess(
                 $request,
                 'design.custom_colors',
-                'Background color customization is not enabled for your tier.'
+                __('Background color customization is not enabled for your tier.')
             );
         }
         if ($hasUploadedBackground) {
             $this->ensureOwnerFeatureAccess(
                 $request,
                 'design.background_image',
-                'Background images are not enabled for your tier.'
+                __('Background images are not enabled for your tier.')
             );
         }
 
@@ -1867,13 +1903,8 @@ class UserController extends Controller
             'gradient_enabled' => 'nullable|boolean',
             'gradient_color_one' => ['nullable', 'regex:/^#(?:[0-9a-fA-F]{3}){1,2}$/'],
             'gradient_color_two' => ['nullable', 'regex:/^#(?:[0-9a-fA-F]{3}){1,2}$/'],
-            'gradient_color_three' => ['nullable', 'regex:/^#(?:[0-9a-fA-F]{3}){1,2}$/'],
-            'gradient_stop_one' => 'nullable|integer|min:0|max:100',
-            'gradient_stop_two' => 'nullable|integer|min:0|max:100',
-            'gradient_stop_three' => 'nullable|integer|min:0|max:100',
             'template_background_mode' => ['nullable', 'in:default,individual'],
-            'global_text_color_mode' => 'nullable|in:black,white,custom',
-            'global_text_color_custom' => ['nullable', 'regex:/^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],
+            ...$this->textAccentRules(),
         ], [
             'image.image' => __('messages.The selected file must be an image'),
             'image.mimes' => __('messages.The image must be') . ' JPEG, JPG, PNG, webP.',
@@ -1896,23 +1927,10 @@ class UserController extends Controller
         $gradientEnabled = $request->boolean('gradient_enabled');
         $templateBackgroundMode = $request->input('template_background_mode', 'default');
     
-        $buildStop = function ($color, $position, $fallback) {
-            if (!$color) {
-                return null;
-            }
-            $clampedPosition = max(0, min(100, (int)($position ?? $fallback)));
-            return ['color' => $color, 'position' => $clampedPosition];
-        };
-
         $gradientStops = array_values(array_filter([
-            $buildStop($request->input('gradient_color_one'), $request->input('gradient_stop_one'), 0),
-            $buildStop($request->input('gradient_color_two'), $request->input('gradient_stop_two'), 100),
-            $buildStop($request->input('gradient_color_three'), $request->input('gradient_stop_three'), 50),
-        ]));
-
-        if (!empty($gradientStops)) {
-            usort($gradientStops, fn ($a, $b) => ($a['position'] ?? 0) <=> ($b['position'] ?? 0));
-        }
+            ['color' => $request->input('gradient_color_one'), 'position' => 0],
+            ['color' => $request->input('gradient_color_two'), 'position' => 100],
+        ], fn (array $stop): bool => !empty($stop['color'])));
 
         if ($gradientEnabled && count($gradientStops) < 2) {
             $gradientEnabled = false;
@@ -1947,7 +1965,6 @@ class UserController extends Controller
         ]);
         UserData::saveData($userId, 'background_gradient', [
             'enabled' => $gradientEnabled,
-            'direction' => 'to bottom',
             'stops' => $gradientStops,
             'colors' => $gradientColors,
         ]);
@@ -1976,40 +1993,56 @@ class UserController extends Controller
             UserData::saveData($userId, 'background_mode', 'color');
         }
 
-        $hasTextAccentInput = $request->has('global_text_color_mode')
-            || $request->has('global_text_color_custom')
-            || $request->has('global_text_color');
+        $this->saveTextAccentColor($request, $userId, $baseMode !== 'template'
+            ? 'default'
+            : (string) (User::query()->where('id', $userId)->value('theme') ?? 'default'));
 
-        if ($hasTextAccentInput) {
-            $subscriptionManager = class_exists(\Modules\Tiers\Services\SubscriptionManager::class) ? app(\Modules\Tiers\Services\SubscriptionManager::class) : null;
-            $userTier = $subscriptionManager ? $subscriptionManager->getUserTier(Auth::user()) : null;
-            $tierResolver = class_exists(TierResolver::class) ? app(TierResolver::class) : null;
-            $canCustomizeTextAccentByTier = ($tierResolver && $userTier && (
-                $tierResolver->featureEnabled($userTier, 'design.custom_colors')
-                || $tierResolver->featureEnabled($userTier, 'design.link_styling')
-            )) || in_array(Auth::user()->role, ['vip', 'admin'], true);
+        return redirect('/studio/theme')->with('success', __('messages.saved.design'));
+    }
 
-            $targetThemeForTextAccent = $baseMode !== 'template'
-                ? 'default'
-                : (string) (User::query()->where('id', $userId)->value('theme') ?? 'default');
-            $canCustomizeTextAccent = $templateCatalog->capabilityForTheme(
-                $targetThemeForTextAccent,
-                'text_accent',
-                $targetThemeForTextAccent === 'default'
-            );
-            $legacyGlobalTextColor = strtolower((string) $request->input('global_text_color', ''));
-            $requestedTextMode = strtolower((string) $request->input('global_text_color_mode', $legacyGlobalTextColor));
-            $globalTextMode = in_array($requestedTextMode, ['black', 'white', 'custom'], true) ? $requestedTextMode : 'white';
-            $savedTextColorData = resolveUserTextColorSettings($userId);
-            $globalTextCustomColor = normalizeHexColor($request->input('global_text_color_custom'), $savedTextColorData['custom_color'] ?? '#FFFFFF');
+    /**
+     * @return array<string, mixed>
+     */
+    private function textAccentRules(): array
+    {
+        return [
+            'global_text_color_mode' => 'nullable|in:black,white,custom,template',
+            'global_text_color_custom' => ['nullable', 'regex:/^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/'],
+        ];
+    }
 
-            if ($canCustomizeTextAccent && $canCustomizeTextAccentByTier) {
-                UserData::saveData($userId, 'text_color_mode', $globalTextMode);
-                UserData::saveData($userId, 'text_color_custom', $globalTextCustomColor);
-            }
+    /**
+     * Saves the text and accent colour of the design page, if the plan and the theme allow an own one.
+     */
+    private function saveTextAccentColor(Request $request, int $userId, string $theme): void
+    {
+        if (!$request->hasAny(['global_text_color_mode', 'global_text_color_custom', 'global_text_color'])) {
+            return;
         }
 
-        return redirect('/studio/theme');
+        $isDefaultTheme = $theme === 'default';
+        $subscriptionManager = class_exists(\Modules\Tiers\Services\SubscriptionManager::class) ? app(\Modules\Tiers\Services\SubscriptionManager::class) : null;
+        $userTier = $subscriptionManager ? $subscriptionManager->getUserTier(Auth::user()) : null;
+        $tierResolver = class_exists(TierResolver::class) ? app(TierResolver::class) : null;
+        $isAllowedByTier = ($tierResolver && $userTier && (
+            $tierResolver->featureEnabled($userTier, 'design.custom_colors')
+            || $tierResolver->featureEnabled($userTier, 'design.link_styling')
+        )) || in_array(Auth::user()->role, ['vip', 'admin'], true);
+
+        if (!$isAllowedByTier || !app(TemplateCatalogService::class)->capabilityForTheme($theme, 'text_accent', $isDefaultTheme)) {
+            return;
+        }
+
+        $legacyTextColor = strtolower((string) $request->input('global_text_color', ''));
+        $requestedMode = strtolower((string) $request->input('global_text_color_mode', $legacyTextColor));
+        $modes = $isDefaultTheme ? ['black', 'white', 'custom'] : ['black', 'white', 'custom', 'template'];
+        $customColor = normalizeHexColor(
+            $request->input('global_text_color_custom'),
+            resolveUserTextColorSettings($userId)['custom_color'] ?? '#FFFFFF'
+        );
+
+        UserData::saveData($userId, 'text_color_mode', in_array($requestedMode, $modes, true) ? $requestedMode : 'white');
+        UserData::saveData($userId, 'text_color_custom', $customColor);
     }
 
     //Delete custom background image
@@ -2019,7 +2052,7 @@ class UserController extends Controller
             $requiredTierLabel = $this->requiredTierLabelForFeature('design.background_image', 'Basic');
 
             return redirect('/dashboard/subscription')
-                ->withErrors("Verfügbar ab {$requiredTierLabel}.");
+                ->withErrors(__('Available from :tier.', ['tier' => $requiredTierLabel]));
         }
 
         $userId = $this->activeEditorUserId($request);
@@ -2048,6 +2081,8 @@ class UserController extends Controller
     //Save custom theme
     public function editTheme(request $request)
     {
+        $request->validate($this->textAccentRules());
+
         $userId = $this->activeEditorUserId($request);
         $templateCatalog = app(TemplateCatalogService::class);
 
@@ -2068,9 +2103,13 @@ class UserController extends Controller
             $template = $templateCatalog->templateByTheme($legacyThemeInput);
         }
 
-        if (!$template) {
+        $currentThemeName = (string) (User::where('id', $userId)->value('theme') ?? 'default');
+        $isSelectable = $template && collect($templateCatalog->selectableTemplates($currentThemeName))
+            ->contains(fn (array $selectable): bool => ($selectable['id'] ?? null) === ($template['id'] ?? null));
+
+        if (!$template || !$isSelectable) {
             return Redirect('/studio/theme')->withErrors([
-                'template_id' => 'Invalid template selection.',
+                'template_id' => __('Invalid template selection.'),
             ]);
         }
 
@@ -2085,6 +2124,9 @@ class UserController extends Controller
         if ($theme !== 'default') {
             UserData::saveData($userId, 'background_mode', 'template');
             UserData::saveData($userId, 'template_background_mode', 'default');
+            if (strcasecmp($theme, $currentThemeName) !== 0) {
+                UserData::saveData($userId, 'text_color_mode', 'template');
+            }
         } else {
             $currentMode = UserData::getData($userId, 'background_mode');
             if ($currentMode === 'template' || $currentMode === null || $currentMode === 'null') {
@@ -2092,7 +2134,9 @@ class UserController extends Controller
             }
         }
 
-        return Redirect('/studio/theme')->with("success", "");
+        $this->saveTextAccentColor($request, $userId, $theme);
+
+        return redirect('/studio/theme')->with('success', __('messages.saved.design'));
     }
 
     // Show and edit profile header
@@ -2106,19 +2150,25 @@ class UserController extends Controller
 
         $data['pages'] = User::where('id', $userId)->select('littlelink_name', 'littlelink_description', 'name', 'theme')->get();
 
+        // Unset (never saved) is treated as "on" for header/hero/gradient, matching
+        // gradient's existing exclusion list, so hero + fade default to enabled the
+        // first time a header image is added instead of requiring an opt-in.
         $rawHeaderEnabled = UserData::getData($userId, 'header_enabled');
-        $headerEnabled = !in_array($rawHeaderEnabled, [null, 'null', false, 'false', 0, '0'], true);
+        $headerEnabled = !in_array($rawHeaderEnabled, [false, 'false', 0, '0'], true);
         $rawHeaderGradientEnabled = UserData::getData($userId, 'header_gradient_enabled');
-        $headerGradientEnabled = !in_array($rawHeaderGradientEnabled, [null, 'null', false, 'false', 0, '0'], true);
+        $headerGradientEnabled = !in_array($rawHeaderGradientEnabled, [false, 'false', 0, '0'], true);
         $rawHeaderHeroEnabled = UserData::getData($userId, 'header_hero_enabled');
-        $headerHeroEnabled = !in_array($rawHeaderHeroEnabled, [null, 'null', false, 'false', 0, '0'], true);
+        $headerHeroEnabled = !in_array($rawHeaderHeroEnabled, [false, 'false', 0, '0'], true);
         $headerPath = UserData::getData($userId, 'header_image');
         $hasHeaderPath = is_string($headerPath) && $headerPath !== 'null' && $mediaStorage->exists($headerPath);
 
+        // Gating the toggles on $hasHeaderPath hid that default until an image
+        // existed, so the very first upload always submitted the toggles as off
+        // instead of as the intended default.
         $data['headerSettings'] = [
-            'enabled' => $headerEnabled && $hasHeaderPath,
-            'gradient_enabled' => $headerGradientEnabled && $headerEnabled && $hasHeaderPath,
-            'hero_enabled' => $headerHeroEnabled && $headerEnabled && $hasHeaderPath,
+            'enabled' => $headerEnabled,
+            'gradient_enabled' => $headerGradientEnabled && $headerEnabled,
+            'hero_enabled' => $headerHeroEnabled && $headerEnabled,
             'path' => $hasHeaderPath ? $headerPath : null,
         ];
         $data['canEditHeader'] = $canEditHeader;
@@ -2133,7 +2183,7 @@ class UserController extends Controller
             $requiredTierLabel = $this->requiredTierLabelForFeature('design.header_image', 'Basic');
 
             return redirect('/dashboard/subscription')
-                ->withErrors("Verfügbar ab {$requiredTierLabel}.");
+                ->withErrors(__('Available from :tier.', ['tier' => $requiredTierLabel]));
         }
 
         $userId = $this->activeEditorUserId($request);
@@ -2200,8 +2250,8 @@ class UserController extends Controller
             UserData::saveData($userId, 'header_image', $storedHeaderPath);
         }
 
-        $hasHeaderFile = $storedHeaderPath && $mediaStorage->exists($storedHeaderPath);
-        $shouldEnable = ($enableHeader || $enableHeaderHero) && $hasHeaderFile && !$removeHeaderImage;
+        // Toggles are stored as chosen even without an image; the public page only renders the header when one exists.
+        $shouldEnable = $enableHeader || $enableHeaderHero;
         $shouldEnableHero = $enableHeaderHero && $shouldEnable;
         $shouldEnableGradient = $enableHeaderGradient && $shouldEnable;
 
@@ -2209,13 +2259,7 @@ class UserController extends Controller
         UserData::saveData($userId, 'header_gradient_enabled', $shouldEnableGradient);
         UserData::saveData($userId, 'header_hero_enabled', $shouldEnableHero);
 
-        if (!$hasHeaderFile) {
-            UserData::saveData($userId, 'header_enabled', false);
-            UserData::saveData($userId, 'header_gradient_enabled', false);
-            UserData::saveData($userId, 'header_hero_enabled', false);
-        }
-
-        return redirect('/studio/header');
+        return redirect('/studio/header')->with('success', __('messages.saved.header'));
     }
 
     //Show user (name, email, password)
@@ -2301,7 +2345,7 @@ class UserController extends Controller
 
         User::where('id', Auth::id())->update(['locale' => $locale]);
 
-        return back()->with('success', __('messages.Language updated successfully'));
+        return back()->with('success', __('messages.Language updated successfully', [], $locale));
     }
 
     public function updatePageLocale(Request $request)
@@ -2319,7 +2363,7 @@ class UserController extends Controller
 
         User::where('id', $targetUserId)->update(['locale' => $locale]);
 
-        return back()->with('success', __('messages.Language updated successfully'));
+        return back()->with('success', __('messages.Language updated successfully', [], $targetUserId === (int) Auth::id() ? $locale : null));
     }
 
     public function updatePassword(Request $request)
@@ -2464,33 +2508,6 @@ class UserController extends Controller
         }
 
         return redirect()->route('login')->with('status', __('messages.Email updated successfully'));
-    }
-
-    //Show user theme credit page
-    public function theme(request $request)
-    {
-        $littlelink_name = $request->littlelink;
-        $id = User::select('id')->where('littlelink_name', $littlelink_name)->value('id');
-
-        if (empty($id)) {
-            return abort(404);
-        }
-
-        $userinfo = User::select('name', 'littlelink_name', 'littlelink_description', 'theme')->where('id', $id)->first();
-        $information = User::select('name', 'littlelink_name', 'littlelink_description', 'theme')->where('id', $id)->get();
-
-        $links = DB::table('links')
-            ->join('buttons', 'buttons.id', '=', 'links.button_id')
-            ->select('links.link', 'links.id', 'links.button_id', 'links.title', 'links.custom_css', 'links.custom_icon', 'buttons.name')
-            ->where('user_id', $id)
-            ->when(Schema::hasColumn('links', 'is_disabled'), function ($q) {
-                $q->where('links.is_disabled', false);
-            })
-            ->orderBy('up_link', 'asc')
-            ->orderBy('order', 'asc')
-            ->get();
-
-        return view('components/theme', ['userinfo' => $userinfo, 'information' => $information, 'links' => $links, 'littlelink_name' => $littlelink_name]);
     }
 
     //Delete existing user
@@ -2668,13 +2685,13 @@ class UserController extends Controller
         $profile = array_intersect_key($user->toArray(), array_flip($profileFields));
 
         $links = Link::where('user_id', $userId)
-            ->select(['id', 'user_id', 'link', 'title', 'button_order', 'custom_css', 'custom_js', 'created_at', 'updated_at'])
+            ->select(['id', 'user_id', 'link', 'title', 'type', 'type_params', 'order', 'custom_css', 'created_at', 'updated_at'])
             ->get()
             ->toArray();
 
         $legalAcceptances = \DB::table('user_agreement_acceptances')
             ->where('user_id', $userId)
-            ->select(['agreement_type', 'version', 'content_hash', 'accepted_at', 'source', 'ip_address'])
+            ->select(['agreement_type', 'agreement_version', 'accepted_at', 'source', 'ip_address'])
             ->orderBy('accepted_at')
             ->get()
             ->toArray();
@@ -2708,7 +2725,7 @@ class UserController extends Controller
             }
         }
 
-        $domain = $_SERVER['HTTP_HOST'];
+        $domain = $request->getHost();
         $date = date('Y-m-d_H-i-s');
         $fileName = "user_data-$domain-$date.json";
         return response()->json($export, 200, [
@@ -2768,7 +2785,7 @@ class UserController extends Controller
 
         $urlScheme = strtolower((string) parse_url($validated['url'], PHP_URL_SCHEME));
         if (!in_array($urlScheme, ['http', 'https'], true)) {
-            return redirect()->to(wayvioReportUrl())->with('error', __('messages.report_error'));
+            return redirect()->to(wayvioReportUrl())->with('error', __('messages.report_error'))->withInput();
         }
 
         $reportedUser = $this->resolveReportedUserFromInput(
@@ -2784,16 +2801,17 @@ class UserController extends Controller
                 'input_user_id' => $validated['id'] ?? null,
             ]);
 
-            return redirect()->to(wayvioReportUrl())->with('error', __('messages.report_error'));
+            return redirect()->to(wayvioReportUrl())->with('error', __('messages.report_error'))->withInput();
         }
 
         if (!config('reports.allow_self_report', false) && Auth::check() && (int) Auth::id() === (int) $reportedUser->id) {
-            return redirect()->to(wayvioReportUrl((int) $reportedUser->id))->with('error', __('messages.report_self_error'));
+            return redirect()->to(wayvioReportUrl((int) $reportedUser->id))->with('error', __('messages.report_self_error'))->withInput();
         }
 
         if (!$this->consumeTargetRateLimit($request, $reportedUser->id)) {
             return redirect()->to(wayvioReportUrl((int) $reportedUser->id))
                 ->with('error', __('messages.report_rate_limit_error'))
+                ->withInput()
                 ->setStatusCode(429);
         }
 
@@ -3001,10 +3019,6 @@ class UserController extends Controller
             return User::query()->select('id', 'littlelink_name')->find((int) $matches[1]);
         }
 
-        if (preg_match('/^p\/([A-Za-z0-9._-]+)$/', $normalizedPath, $matches) === 1) {
-            return $this->findUserBySlug($matches[1]);
-        }
-
         if (preg_match('/^@([A-Za-z0-9._-]+)$/', $normalizedPath, $matches) === 1) {
             return $this->findUserBySlug($matches[1]);
         }
@@ -3073,14 +3087,8 @@ class UserController extends Controller
             return $owner;
         }
 
-        if ($normalizedPath === 'p') {
-            return null;
-        }
-
         $slug = null;
-        if (preg_match('/^p\/([A-Za-z0-9._-]+)$/', $normalizedPath, $matches) === 1) {
-            $slug = $matches[1];
-        } elseif (preg_match('/^([A-Za-z0-9._-]+)(?:\/(imprint|impressum|privacy|datenschutz|datenschutzerklaerung))?$/', $normalizedPath, $matches) === 1) {
+        if (preg_match('/^([A-Za-z0-9._-]+)(?:\/(imprint|impressum|privacy|datenschutz|datenschutzerklaerung))?$/', $normalizedPath, $matches) === 1) {
             $slug = $matches[1];
         }
 
@@ -3113,39 +3121,136 @@ class UserController extends Controller
     private function customLinkIconPresets(): array
     {
         return [
+            // Basics
             '',
             'fa-external-link',
             'fa-link',
             'fa-globe',
-            'fa-user',
+            'fa-house',
+            'fa-star',
+            'fa-heart',
+            'fa-fire',
+            'fa-bolt',
+
+            // Contact & communication
             'fa-envelope',
             'fa-phone',
             'fa-comment',
+            'fa-comments',
+            'fa-comment-dots',
+            'fa-paper-plane',
+            'fa-at',
+            'fa-bell',
+            'fa-address-card',
+            'fa-mobile-screen',
+            'fa-user',
+            'fa-users',
+            'fa-handshake',
+            'fa-thumbs-up',
+            'fa-hashtag',
+            'fa-share-alt',
+
+            // Appointments & hours
+            'fa-calendar',
+            'fa-calendar-check',
+            'fa-clock',
+
+            // Shop & business
+            'fa-shopping-cart',
+            'fa-bag-shopping',
+            'fa-credit-card',
+            'fa-tag',
+            'fa-tags',
+            'fa-gift',
+            'fa-truck',
+            'fa-box',
+            'fa-receipt',
+            'fa-ticket',
+            'fa-briefcase',
+            'fa-building',
+            'fa-chart-line',
+            'fa-clipboard-list',
+            'fa-hand-holding-heart',
+            'fa-screwdriver-wrench',
+
+            // Media & creative
             'fa-play',
             'fa-music',
+            'fa-headphones',
+            'fa-podcast',
+            'fa-microphone',
+            'fa-guitar',
             'fa-camera',
+            'fa-image',
             'fa-video-camera',
-            'fa-shopping-cart',
-            'fa-credit-card',
-            'fa-heart',
-            'fa-star',
+            'fa-film',
+            'fa-palette',
+            'fa-paintbrush',
+            'fa-pen-nib',
+            'fa-scissors',
+
+            // Food & drink
+            'fa-utensils',
+            'fa-mug-hot',
+            'fa-pizza-slice',
+            'fa-burger',
+            'fa-bowl-food',
+            'fa-wine-glass',
+            'fa-cake-candles',
+
+            // Health & sport
+            'fa-dumbbell',
+            'fa-heart-pulse',
+            'fa-person-running',
+            'fa-spa',
+            'fa-stethoscope',
+
+            // Nature & animals
+            'fa-leaf',
+            'fa-seedling',
+            'fa-paw',
+
+            // Travel & location
+            'fa-map-marker',
+            'fa-location-arrow',
+            'fa-map',
+            'fa-compass',
+            'fa-plane',
+            'fa-car',
+            'fa-bicycle',
+            'fa-bed',
+            'fa-suitcase-rolling',
+
+            // Documents & files
+            'fa-file-lines',
+            'fa-file-pdf',
+            'fa-folder-open',
+            'fa-download',
             'fa-book',
             'fa-newspaper',
-            'fa-calendar',
-            'fa-map-marker',
-            'fa-download',
-            'fa-file-lines',
-            'fa-rocket',
-            'fa-lightbulb',
-            'fa-briefcase',
+            'fa-bookmark',
+            'fa-list',
+
+            // Knowledge & awards
             'fa-graduation-cap',
-            'fa-gamepad',
-            'fa-headphones',
+            'fa-lightbulb',
+            'fa-flask',
+            'fa-trophy',
+            'fa-award',
+            'fa-certificate',
+            'fa-rocket',
+
+            // Tech & security
             'fa-code',
-            'fa-share-alt',
+            'fa-gamepad',
+            'fa-wifi',
+            'fa-cloud',
+            'fa-gear',
+            'fa-lock',
+            'fa-shield-halved',
+            'fa-key',
             'fa-info-circle',
             'fa-question-circle',
-            'fa-lock',
         ];
     }
 
@@ -3171,6 +3276,28 @@ class UserController extends Controller
         }
 
         return null;
+    }
+
+    private function normalizeHttpsLinkUrl(string $link): string
+    {
+        $path = trim($link);
+        $path = preg_replace('/^https?:\/\//i', '', $path);
+        $path = ltrim((string) $path);
+        $path = preg_replace('/^\/+/', '', $path);
+
+        return $path !== '' ? 'https://' . $path : '';
+    }
+
+    /**
+     * Preserve the submitted block form input past the extra AJAX hop that
+     * re-fetches the block's field partial (LinkTypeViewController::getParamForm),
+     * since that hop falls outside Laravel's normal one-request withInput() window.
+     */
+    private function backWithPreservedInput(Request $request)
+    {
+        $request->session()->put('link_form_pending_input', $request->except(['_token']));
+
+        return back()->withInput();
     }
 
     private function publicProfileUrlForUser(User $user): string
@@ -3247,16 +3374,21 @@ class UserController extends Controller
     {
         $inputKeys = array_keys($request->except('_token'));
 
+        $normalizedLinks = [];
+        foreach ($inputKeys as $platform) {
+            $normalizedLinks[$platform] = $this->normalizeHttpsLinkUrl((string) $request->input($platform, ''));
+        }
+
         $validationRules = [];
 
         foreach ($inputKeys as $platform) {
             $validationRules[$platform] = 'nullable|exturl|max:255';
         }
 
-        $request->validate($validationRules);
+        Validator::make($normalizedLinks, $validationRules)->validate();
 
         foreach ($inputKeys as $platform) {
-            $link = $request->input($platform);
+            $link = $normalizedLinks[$platform];
 
             if (!empty($link)) {
                 $iconId = $this->searchIcon($platform);
@@ -3375,6 +3507,22 @@ class UserController extends Controller
     private function privacyStorageKey(): string
     {
         return 'legal_privacy_layer_model';
+    }
+
+    /**
+     * @return array{imprint: bool, privacy: bool}
+     */
+    private function legalPublicationStatus(int $userId): array
+    {
+        $imprintLink = $this->firstImprintLinkForUser($userId);
+        $imprintDisabled = Schema::hasColumn('links', 'is_disabled')
+            ? (bool) ($imprintLink->is_disabled ?? false)
+            : false;
+
+        return [
+            'imprint' => (bool) $imprintLink && !$imprintDisabled,
+            'privacy' => is_array(UserData::getData($userId, $this->privacyStorageKey())),
+        ];
     }
 
     private function privacyLayer1SyncableKeys(): array
@@ -3570,7 +3718,7 @@ class UserController extends Controller
             '[STRASSE NR, PLZ ORT]' => $addressLine !== '' ? $addressLine : '[STRASSE NR, PLZ ORT]',
             '[KONTAKT@DEINEDOMAIN.DE]' => $email !== '' ? $email : '[KONTAKT@DEINEDOMAIN.DE]',
             '[+49 XXX XXXXXXX]  (optional)' => $phone !== '' ? $phone : '[+49 XXX XXXXXXX]  (optional)',
-            '[DATUM EINTRAGEN]' => now()->format('d.m.Y'),
+            '[DATUM EINTRAGEN]' => displayDate(now(), 'de'),
         ];
 
         $text = str_replace(array_keys($replacements), array_values($replacements), $text);
@@ -3719,7 +3867,7 @@ class UserController extends Controller
         $embedMode = strtolower(trim((string) ($model['layer3']['embed_mode'] ?? 'auto')));
         $baseText = $this->applyPrivacyEmbedLayer($baseText, $resolvedLocale, $embedMode);
 
-        return $this->appendWayvioTemplateFooter($baseText, $resolvedLocale);
+        return $this->stripWayvioTemplateFooter($baseText);
     }
 
     private function privacyCentralEmbedSectionText(?string $privacyLocale = null): string
@@ -3769,6 +3917,28 @@ class UserController extends Controller
         }
 
         return '5. Embed Dienste und Formulare';
+    }
+
+    private function layer3EmbedsDisplayPlaceholder(): string
+    {
+        return '5. Embeds';
+    }
+
+    private function humanizeLayer3EmbedsMarker(string $text): string
+    {
+        return preg_replace(
+            '/\{\{LAYER3_EMBEDS\}\}/u',
+            $this->layer3EmbedsDisplayPlaceholder(),
+            $text,
+            1
+        ) ?? $text;
+    }
+
+    private function technicalizeLayer3EmbedsMarker(string $text): string
+    {
+        $pattern = '/' . preg_quote($this->layer3EmbedsDisplayPlaceholder(), '/') . '/u';
+
+        return preg_replace($pattern, '{{LAYER3_EMBEDS}}', $text, 1) ?? $text;
     }
 
     private function applyPrivacyEmbedLayer(string $baseText, string $locale, string $embedMode): string
@@ -3862,9 +4032,11 @@ class UserController extends Controller
             $lines = [
                 '1. Controller',
                 $controllerName !== '' ? $controllerName : '[NAME/COMPANY]',
-                $addressLine !== '' ? $addressLine : '[STREET, POSTAL CODE, CITY]',
-                'Email: ' . ($email !== '' ? $email : '[KONTAKT@DEINEDOMAIN.DE]'),
             ];
+            if ($addressLine !== '') {
+                $lines[] = $addressLine;
+            }
+            $lines[] = 'Email: ' . ($email !== '' ? $email : '[KONTAKT@DEINEDOMAIN.DE]');
             if ($phone !== '') {
                 $lines[] = 'Phone: ' . $phone;
             }
@@ -3875,9 +4047,11 @@ class UserController extends Controller
         $lines = [
             '1. Verantwortlicher',
             $controllerName !== '' ? $controllerName : '[NAME/FIRMA EINTRAGEN]',
-            $addressLine !== '' ? $addressLine : '[STRASSE NR, PLZ ORT]',
-            'E-Mail: ' . ($email !== '' ? $email : '[KONTAKT@DEINEDOMAIN.DE]'),
         ];
+        if ($addressLine !== '') {
+            $lines[] = $addressLine;
+        }
+        $lines[] = 'E-Mail: ' . ($email !== '' ? $email : '[KONTAKT@DEINEDOMAIN.DE]');
         if ($phone !== '') {
             $lines[] = 'Telefon: ' . $phone;
         }
@@ -3906,38 +4080,12 @@ class UserController extends Controller
         return $this->normalizePrivacyText($updated);
     }
 
-    private function appendWayvioTemplateFooter(string $text, string $locale): string
-    {
-        $cleanText = $this->stripWayvioTemplateFooter($text);
-        $footerBlock = $this->wayvioTemplateFooterBlock($locale);
-        if ($cleanText === '') {
-            return $footerBlock;
-        }
-
-        return $this->normalizePrivacyText($cleanText . "\n\n" . $footerBlock);
-    }
-
     private function stripWayvioTemplateFooter(string $text): string
     {
         $updated = preg_replace('/^\h*Vorlage bereitgestellt durch Wayvio.*$/mu', '', $text) ?? $text;
         $updated = preg_replace('/^\h*Template provided by Wayvio.*$/mu', '', $updated) ?? $updated;
         $updated = preg_replace('/^\h*Wayvio-Disclaimer:.*$/mu', '', $updated) ?? $updated;
         return $this->normalizePrivacyText($updated);
-    }
-
-    private function wayvioTemplateFooterBlock(string $locale): string
-    {
-        if ($locale === 'en') {
-            return implode("\n", [
-                'Template provided by Wayvio | Version: May 2026',
-                'Wayvio-Disclaimer: This template is provided as non-binding guidance only and does not constitute legal advice. Wayvio assumes no liability and provides no warranty for accuracy, completeness or currency. Please obtain legal review before publishing.',
-            ]);
-        }
-
-        return implode("\n", [
-            'Vorlage bereitgestellt durch Wayvio | Stand: Mai 2026',
-            'Wayvio-Disclaimer: Diese Vorlage dient ausschließlich als unverbindliche Orientierung und stellt keine Rechtsberatung dar. Wayvio übernimmt keine Haftung und keine Gewähr für Richtigkeit, Vollständigkeit oder Aktualität. Bitte lassen Sie die finale Datenschutzerklärung rechtlich prüfen.',
-        ]);
     }
 
     private function stripEmbedSectionMetaLines(string $text): string

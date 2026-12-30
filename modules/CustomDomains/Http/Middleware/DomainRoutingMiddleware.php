@@ -96,7 +96,7 @@ class DomainRoutingMiddleware
 
         $path = trim($request->getPathInfo(), '/');
 
-        if ($path === '' || preg_match('/^p\/[A-Za-z0-9._-]+$/', $path) === 1 || $path === $slug) {
+        if ($path === '' || $path === $slug) {
             if ($path !== '') {
                 return redirect('/');
             }
@@ -177,10 +177,6 @@ class DomainRoutingMiddleware
 
         if (in_array($path, ['datenschutz', 'datenschutzerklaerung'], true)) {
             return redirect('/privacy', 301);
-        }
-
-        if (preg_match('/^p\/([A-Za-z0-9._-]+)$/', $path, $matches) === 1) {
-            return redirect('/' . $matches[1]);
         }
 
         $slug = null;

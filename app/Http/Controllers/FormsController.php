@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Notifications\FormMessageReceivedNotification;
 use App\Services\Forms\FormCatalog;
 use App\Services\Forms\FormsAccess;
 use App\Services\Forms\FormsBotProtectionVerifier;
 use App\Services\Forms\FormsClient;
+use App\Support\EmailLocaleResolver;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +29,8 @@ class FormsController extends Controller
 
     public function submit(Request $request, int $hub, string $formKey)
     {
+        $this->useMessageLocale($request);
+
         $formKey = $this->catalog->normalizeKey($formKey);
         $definition = $this->catalog->get($formKey);
         if (!$definition) {
@@ -108,7 +114,39 @@ class FormsController extends Controller
             ]);
         }
 
+        $this->notifyOwner($hubUser, $formKey);
+
         return back()->with('forms_success_' . $formKey, __('Your message has been submitted.'));
+    }
+
+    /**
+     * Sent after the answer, so the visitor never waits for the mail server. The form may stand on a custom domain,
+     * the links of the mail lead to the Wayvio address.
+     */
+    private function notifyOwner(User $hub, string $formKey): void
+    {
+        app()->terminating(function () use ($hub, $formKey): void {
+            try {
+                $owner = $this->access->featureOwnerForHub($hub);
+                URL::forceRootUrl(rtrim(wayvioAppUrl(), '/'));
+                $owner?->notify((new FormMessageReceivedNotification($hub, $formKey))->locale(
+                    EmailLocaleResolver::resolve($owner->locale, $owner->last_login_locale)
+                ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
+    }
+
+    /**
+     * The answer comes in the language the form was shown in, not in the browser's.
+     */
+    private function useMessageLocale(Request $request): void
+    {
+        $locale = $request->query('form_lang');
+        if (is_string($locale) && in_array($locale, (array) config('app.supported_locales', []), true)) {
+            App::setLocale($locale);
+        }
     }
 
     private function validateHoneypot(Request $request): void

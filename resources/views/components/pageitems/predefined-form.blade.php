@@ -1,19 +1,23 @@
-<label for='button' class='form-label'>{{__('messages.Select a predefined site')}}</label>
-<?php use App\Models\Button; $button = Button::find($button_id); if(isset($button->name)){$buttonName = $button->name;}else{$buttonName = 0;} ?>
+@php
+    $currentButton = \App\Models\Button::find($button_id)?->name;
+    $selectableButtons = collect($buttons)->reject(fn ($button) => $button['exclude'] == true);
+@endphp
 
-<select name='button' class='form-control'>
-        @if($buttonName != 0)<option value='{{$buttonName}}'>{{ucfirst($buttonName)}}</option>@endif
-    @foreach ($buttons as $b)
-        @if($b["exclude"] != true)
-        <option class='button button-{{$b["name"]}}' value='{{$b["name"]}}' {{ $b["selected"] == true ? "selected" : ""}}>{{$b["title"]}}</option>
+<x-field :label="__('messages.Select a predefined site')" for="button">
+    <select id="button" name="button" class="form-select">
+        @if ($currentButton && !$selectableButtons->contains('name', $currentButton))
+            <option value="{{ $currentButton }}">{{ ucfirst($currentButton) }}</option>
         @endif
-    @endforeach
-</select>
+        @foreach ($selectableButtons as $button)
+            <option value="{{ $button['name'] }}" @selected($button['selected'])>{{ $button['title'] }}</option>
+        @endforeach
+    </select>
+</x-field>
 
-<label for='title' class='form-label'>{{__('messages.Custom Title')}}</label>
-<input type='text' name='title' value='{{$title}}' class='form-control' />
-<span class='small text-muted'>{{__('messages.Leave blank for default title')}}</span><br>
+<x-field :label="__('messages.Custom Title')" for="title" :hint="__('messages.Leave blank for default title')">
+    <input type="text" id="title" name="title" value="{{ old('title', $title) }}" class="form-control" aria-describedby="title-hint">
+</x-field>
 
-<label for='link' class='form-label'>{{__('messages.URL')}}</label>
-<input type='text' name='link' value='{{$link}}' class='form-control' required autocomplete='new-password' autocapitalize='off' autocorrect='off' spellcheck='false' inputmode='url' aria-autocomplete='none' data-lpignore='true' data-1p-ignore='true' readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" onblur="this.setAttribute('readonly', 'readonly')" />
-<span class='small text-muted'>{{__('messages.Enter the link URL')}}</span>
+<x-field :label="__('messages.URL')" for="link-url" :hint="__('messages.Enter the link URL')">
+    <x-https-field name="link" id="link-url" :value="old('link', $link)" required />
+</x-field>
